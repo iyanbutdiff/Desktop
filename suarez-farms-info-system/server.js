@@ -461,6 +461,7 @@ async function writeStore(store) {
           distanceKm: order.distanceKm ?? null,
           deliveryFee: order.deliveryFee || 0,
           deliveryAddress: order.deliveryAddress || "",
+          guestTrackingTokenHash: order.guestTrackingTokenHash || null,
         }),
       );
       order.items.forEach((item, position) => {
@@ -1879,14 +1880,25 @@ async function handleRequest(request, response) {
       return;
     }
     const reference = url.searchParams.get("reference") || "";
-    if (!/^\d{13}$/.test(reference)) {
-      sendError(response, 400, "Enter the 13-digit GCash reference number.");
+    const trackingToken = url.searchParams.get("token") || "";
+    if ((!reference || !/^\d{13}$/.test(reference)) &&
+      !/^[a-f0-9]{48}$/.test(trackingToken)) {
+      sendError(response, 400, "Enter a valid GCash reference or order tracking link.");
       return;
     }
     const store = await readStore();
-    const order = store.orders.find((candidate) => candidate.gcashReference === reference);
+    const trackingTokenHash = trackingToken
+      ? createHash("sha256").update(trackingToken).digest("hex")
+      : "";
+    const order = reference && /^\d{13}$/.test(reference)
+      ? store.orders.find((candidate) => candidate.gcashReference === reference)
+      : store.orders.find((candidate) => {
+        const storedHash = candidate.guestTrackingTokenHash;
+        if (typeof storedHash !== "string" || !/^[a-f0-9]{64}$/.test(storedHash)) return false;
+        return timingSafeEqual(Buffer.from(storedHash, "hex"), Buffer.from(trackingTokenHash, "hex"));
+      });
     if (!order) {
-      sendError(response, 404, "No order was found for that GCash reference number.");
+      sendError(response, 404, "No order was found for those tracking details.");
       return;
     }
     jsonResponse(response, 200, { order: publicOrder(order) });
@@ -1983,6 +1995,7 @@ async function handleRequest(request, response) {
       return;
     }
 
+    const guestTrackingToken = customer ? null : randomBytes(24).toString("hex");
     const receiptFilename = body.receiptImage === undefined
       ? null
       : await saveImageDataUrl(body.receiptImage, ORDER_RECEIPT_DIR);
@@ -2095,6 +2108,9 @@ async function handleRequest(request, response) {
           createdAt: new Date().toISOString(),
           receiptPath: receiptFilename,
           verifiedAt: null,
+          guestTrackingTokenHash: guestTrackingToken
+            ? createHash("sha256").update(guestTrackingToken).digest("hex")
+            : null,
         };
         store.orders.unshift(order);
         return { order };
@@ -2108,7 +2124,10 @@ async function handleRequest(request, response) {
       sendError(response, result.statusCode, result.error);
       return;
     }
-    jsonResponse(response, 201, { order: publicOrder(result.order) });
+    jsonResponse(response, 201, {
+      order: publicOrder(result.order),
+      ...(guestTrackingToken ? { trackingToken: guestTrackingToken } : {}),
+    });
     return;
   }
 

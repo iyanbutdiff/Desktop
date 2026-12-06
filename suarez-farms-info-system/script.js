@@ -50,6 +50,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const accountOrderHistory = document.getElementById("account-order-history");
   const customerOrders = document.getElementById("customer-orders");
   const adminDashboard = document.getElementById("admin-dashboard");
+  const appNotifications = document.getElementById("app-notifications");
+  const adminPageNavigation = document.getElementById("admin-page-navigation");
   const adminKpis = {
     revenue: document.getElementById("today-revenue"),
     pending: document.getElementById("pending-verifications"),
@@ -120,6 +122,10 @@ document.addEventListener("DOMContentLoaded", () => {
   let lastGuestOrder = null;
   let addons = [];
   let adminOrderFilterTimer = null;
+  let activeAdminPage = "overview";
+  let adminOrderSnapshot = null;
+  let customerOrderSnapshot = null;
+  let lastGuestTrackingToken = null;
 
   const escapeHtml = (value) =>
     String(value).replace(/[&<>"']/g, (character) => ({
@@ -151,6 +157,83 @@ document.addEventListener("DOMContentLoaded", () => {
     storeMessage.textContent = message;
     storeMessage.classList.toggle("error-message", isError);
     storeMessage.hidden = !message;
+  }
+
+  function showNotification(message, type = "info") {
+    const notification = document.createElement("article");
+    notification.className = `app-notification app-notification-${type}`;
+    notification.setAttribute("role", type === "error" ? "alert" : "status");
+    const text = document.createElement("span");
+    text.textContent = message;
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "app-notification-dismiss";
+    dismiss.setAttribute("aria-label", "Dismiss notification");
+    dismiss.textContent = "×";
+    dismiss.addEventListener("click", () => notification.remove());
+    notification.append(text, dismiss);
+    appNotifications.append(notification);
+    while (appNotifications.children.length > 4) {
+      appNotifications.firstElementChild.remove();
+    }
+    window.setTimeout(() => notification.remove(), 7000);
+  }
+
+  function orderSignature(order) {
+    return JSON.stringify({
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+      total: order.total,
+      items: order.items.map((item) => [item.id, item.quantity, item.unitPrice]),
+    });
+  }
+
+  function orderStatusText(status) {
+    return {
+      pending_verification: "Pending verification",
+      received: "Received",
+      preparing: "Preparing",
+      ready: "Ready",
+      completed: "Completed",
+      cancelled: "Cancelled",
+    }[status] || status;
+  }
+
+  function trackAdminOrders(orders) {
+    const nextSnapshot = new Map(orders.map((order) => [order.id, orderSignature(order)]));
+    if (adminOrderSnapshot) {
+      for (const order of orders) {
+        const previous = adminOrderSnapshot.get(order.id);
+        if (previous === undefined) {
+          showNotification(
+            `New order #${order.id} from ${order.customerName || "a customer"}.`,
+            "info",
+          );
+        } else if (previous !== nextSnapshot.get(order.id)) {
+          showNotification(
+            `Order #${order.id} updated: ${orderStatusText(order.status)}.`,
+            "info",
+          );
+        }
+      }
+    }
+    adminOrderSnapshot = nextSnapshot;
+  }
+
+  function trackCustomerOrders(orders) {
+    const nextSnapshot = new Map(orders.map((order) => [order.id, orderSignature(order)]));
+    if (customerOrderSnapshot) {
+      for (const order of orders) {
+        const previous = customerOrderSnapshot.get(order.id);
+        if (previous !== undefined && previous !== nextSnapshot.get(order.id)) {
+          showNotification(
+            `Order #${order.id} updated: ${orderStatusText(order.status)}.`,
+            order.status === "cancelled" ? "error" : "info",
+          );
+        }
+      }
+    }
+    customerOrderSnapshot = nextSnapshot;
   }
 
   function setAuthRole(role) {
@@ -219,6 +302,20 @@ document.addEventListener("DOMContentLoaded", () => {
     if (page === "orders" && currentUser?.role !== "admin") {
       showOrderModeDialog().catch((error) => showStoreMessage(error.message, true));
     }
+  }
+
+  function showAdminPage(page) {
+    if (!document.querySelector(`[data-admin-page="${page}"]`)) return;
+    activeAdminPage = page;
+    document.querySelectorAll("[data-admin-page]").forEach((view) => {
+      view.hidden = view.dataset.adminPage !== page;
+    });
+    adminPageNavigation.querySelectorAll("[data-admin-page-link]").forEach((button) => {
+      const active = button.dataset.adminPageLink === page;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
   }
 
   const orderModeLabels = {
@@ -385,6 +482,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("guest-customer-email").required = false;
     checkoutHelp.textContent = "Your order will be saved as Pending Verification until the shop confirms payment.";
     if (isAdmin) {
+      showAdminPage(activeAdminPage);
       loadAdminData().catch((error) => showStoreMessage(error.message, true));
     } else {
       loadCustomerOrders().catch((error) => showStoreMessage(error.message, true));
@@ -871,7 +969,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function loadAdminData() {
-    const [menuResult, orderResult, categoryResult, dashboard, paymentConfig, orderSettings, announcements, specialItems] = await Promise.all([
+    const [menuResult, orderResult, categoryResult, dashboard, paymentConfig, orderSettings, announcements, specialItems, allOrders] = await Promise.all([
       api("/api/admin/menu"),
       fetchAdminOrders(),
       api("/api/admin/categories"),
@@ -880,6 +978,7 @@ document.addEventListener("DOMContentLoaded", () => {
       api("/api/admin/settings/order"),
       api("/api/admin/announcements"),
       api("/api/admin/special-items"),
+      api("/api/admin/orders"),
     ]);
     adminCategories = categoryResult.categories;
     renderAdminCategories(menuCategorySelect.value);
@@ -900,6 +999,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderAdminAnnouncements();
     adminSpecialItems = specialItems.specialItems;
     renderAdminSpecialItems();
+    trackAdminOrders(allOrders.orders);
     document.getElementById("gcash-merchant-name").value = paymentConfig.merchantName || "";
     document.getElementById("gcash-merchant-number").value = paymentConfig.merchantNumber || "";
     gcashQrPreview.src = paymentConfig.qrImageUrl || "";
@@ -925,8 +1025,14 @@ document.addEventListener("DOMContentLoaded", () => {
       : `<p class="empty-state">No orders received yet.</p>`;
   }
 
+  async function syncAdminOrderNotifications() {
+    const result = await api("/api/admin/orders");
+    trackAdminOrders(result.orders);
+  }
+
   async function loadCustomerOrders() {
     const result = await api("/api/orders/mine");
+    trackCustomerOrders(result.orders);
     customerOrdersCache = result.orders;
     customerOrders.innerHTML = result.orders.length
       ? result.orders.map((order) => renderOrder(order, false)).join("")
@@ -989,6 +1095,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   window.addEventListener("hashchange", showPage);
   showPage();
+  adminPageNavigation.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-admin-page-link]");
+    if (button) showAdminPage(button.dataset.adminPageLink);
+  });
   document.getElementById("order-confirmation-close").addEventListener("click", () => {
     orderConfirmationDialog.close();
     checkoutForm.reset();
@@ -1005,6 +1115,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const result = await api(`/api/orders/lookup?reference=${encodeURIComponent(reference)}`);
       lastGuestOrder = result.order;
+      lastGuestTrackingToken = null;
       renderGuestOrder(result.order);
     } catch (error) {
       lastGuestOrder = null;
@@ -1049,6 +1160,8 @@ document.addEventListener("DOMContentLoaded", () => {
         isRegistering && authRole === "customer" ? "/api/auth/register" : "/api/auth/login",
         { method: "POST", body: JSON.stringify(payload) },
       );
+      adminOrderSnapshot = null;
+      customerOrderSnapshot = null;
       currentUser = result.user;
       updateAccountDisplay();
       window.location.hash = "orders";
@@ -1061,6 +1174,8 @@ document.addEventListener("DOMContentLoaded", () => {
   logoutButton.addEventListener("click", async () => {
     try {
       await api("/api/auth/logout", { method: "POST", body: "{}" });
+      adminOrderSnapshot = null;
+      customerOrderSnapshot = null;
       currentUser = null;
       updateAccountDisplay();
       showStoreMessage("You have signed out.");
@@ -1405,6 +1520,15 @@ document.addEventListener("DOMContentLoaded", () => {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      if (!currentUser) {
+        lastGuestOrder = result.order;
+        lastGuestTrackingToken = result.trackingToken || null;
+        if (result.order.gcashReference) {
+          document.getElementById("guest-order-reference").value = result.order.gcashReference;
+        }
+        renderGuestOrder(result.order);
+      }
+      showNotification(`Your order #${result.order.id} was placed successfully.`, "success");
       cart.clear();
       checkoutForm.reset();
       if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
@@ -1431,10 +1555,16 @@ document.addEventListener("DOMContentLoaded", () => {
         ? "Thank you. Your order is saved and the shop will verify your GCash payment."
         : "Thank you. Your order is saved. Please pay in cash at the counter.";
       orderConfirmationDialog.showModal();
-      if (currentUser?.role === "customer") loadCustomerOrders().catch((error) =>
-        showStoreMessage(`Order #${result.order.id} was placed, but order history could not be refreshed: ${error.message}`, true));
+      if (currentUser?.role === "customer") {
+        if (customerOrderSnapshot) {
+          customerOrderSnapshot.set(result.order.id, orderSignature(result.order));
+        }
+        loadCustomerOrders().catch((error) =>
+          showStoreMessage(`Order #${result.order.id} was placed, but order history could not be refreshed: ${error.message}`, true));
+      }
     } catch (error) {
       checkoutMessage.textContent = error.message;
+      showNotification(`Order could not be completed: ${error.message}`, "error");
     } finally {
       placingOrder = false;
       checkoutButton.textContent = selectedPaymentMethod() === "gcash" ? "Submit GCash payment" : "Place cash order";
@@ -1614,10 +1744,11 @@ document.addEventListener("DOMContentLoaded", () => {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
-      await Promise.all([loadAdminData(), loadCustomerOrders()]);
+      await loadAdminData();
       showStoreMessage(verifyButton ? "Payment verified. Order moved to Preparing." : rejectButton ? "Payment rejected and order cancelled." : "Order status updated.");
     } catch (error) {
       showStoreMessage(error.message, true);
+      showNotification(`Could not update order #${orderId}: ${error.message}`, "error");
     }
   });
 
@@ -1860,15 +1991,27 @@ document.addEventListener("DOMContentLoaded", () => {
       console.error(`Announcement refresh failed: ${error.message}`));
     loadSpecialItems().catch((error) =>
       console.error(`Special items refresh failed: ${error.message}`));
-    if (activePage !== "orders") return;
     if (currentUser?.role === "admin" && !adminDashboard.hidden) {
-      loadAdminOrders().catch((error) => showStoreMessage(error.message, true));
-    } else if (currentUser?.role === "customer" && !customerStorefront.hidden) {
+      Promise.all([loadAdminOrders(), syncAdminOrderNotifications()])
+        .catch((error) => showStoreMessage(error.message, true));
+    } else if (currentUser?.role === "customer") {
       loadCustomerOrders().catch((error) => showStoreMessage(error.message, true));
     }
-    if (lastGuestOrder?.gcashReference) {
-      api(`/api/orders/lookup?reference=${encodeURIComponent(lastGuestOrder.gcashReference)}`)
+    if (lastGuestOrder) {
+      const lookupUrl = lastGuestTrackingToken
+        ? `/api/orders/lookup?token=${encodeURIComponent(lastGuestTrackingToken)}`
+        : lastGuestOrder.gcashReference
+          ? `/api/orders/lookup?reference=${encodeURIComponent(lastGuestOrder.gcashReference)}`
+          : null;
+      if (!lookupUrl) return;
+      api(lookupUrl)
         .then((result) => {
+          if (orderSignature(lastGuestOrder) !== orderSignature(result.order)) {
+            showNotification(
+              `Order #${result.order.id} updated: ${orderStatusText(result.order.status)}.`,
+              result.order.status === "cancelled" ? "error" : "info",
+            );
+          }
           lastGuestOrder = result.order;
           renderGuestOrder(result.order);
         })

@@ -2296,6 +2296,91 @@ button.secondary-btn:hover,
   margin: 20px 0;
 }
 
+.admin-page-navigation {
+  display: flex;
+  gap: 8px;
+  margin: 20px 0;
+  padding: 6px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.admin-page-link {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.admin-page-link:hover,
+.admin-page-link.active {
+  background: #111827;
+  color: #fff;
+}
+
+.app-notifications {
+  position: fixed;
+  z-index: 1000;
+  top: 18px;
+  right: 18px;
+  display: grid;
+  gap: 10px;
+  width: min(390px, calc(100vw - 36px));
+  pointer-events: none;
+}
+
+.app-notification {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--brown-500);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--text);
+  box-shadow: 0 12px 32px rgba(17, 24, 39, 0.2);
+  line-height: 1.45;
+  pointer-events: auto;
+  animation: notification-enter 180ms ease-out;
+}
+
+.app-notification-success {
+  border-left-color: #16834a;
+}
+
+.app-notification-error {
+  border-left-color: #c62828;
+}
+
+.app-notification-dismiss {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+@keyframes notification-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .special-item-form {
   display: grid;
   gap: 10px;

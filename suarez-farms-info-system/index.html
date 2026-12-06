@@ -187,14 +187,23 @@
                 <h3>Store management</h3>
               </div>
             </div>
-            <div class="admin-kpis" aria-label="Store performance">
+            <nav id="admin-page-navigation" class="admin-page-navigation" aria-label="Admin dashboard pages">
+              <button class="admin-page-link active" type="button" data-admin-page-link="overview" aria-current="page">Overview</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="orders">Orders</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="menu">Menu</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="delivery">Delivery</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="announcements">Announcements</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="special-items">Special Items</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="payment">Payment setup</button>
+            </nav>
+            <div id="admin-page-overview" class="admin-kpis" data-admin-page="overview" aria-label="Store performance">
               <article class="panel"><span>Today's revenue</span><strong id="today-revenue">₱0.00</strong></article>
               <article class="panel"><span>Pending verification</span><strong id="pending-verifications">0</strong></article>
               <article class="panel"><span>Total orders</span><strong id="total-orders">0</strong></article>
               <article class="panel"><span>Best-selling item</span><strong id="best-selling-item">—</strong></article>
             </div>
 
-            <section class="panel order-controls-panel">
+            <section id="admin-page-delivery" class="panel order-controls-panel" data-admin-page="delivery" hidden>
               <div class="section-heading">
                 <div>
                   <p class="eyebrow">Order availability</p>
@@ -208,7 +217,7 @@
               <p id="rider-availability-message" class="notice" role="status" aria-live="polite"></p>
             </section>
 
-            <section class="panel announcements-admin-panel">
+            <section id="admin-page-announcements" class="panel announcements-admin-panel" data-admin-page="announcements" hidden>
               <div class="section-heading">
                 <div>
                   <p class="eyebrow">Store updates</p>
@@ -231,7 +240,7 @@
               <div id="admin-announcement-list" class="admin-announcement-list"></div>
             </section>
 
-            <section class="panel special-items-admin-panel">
+            <section id="admin-page-special-items" class="panel special-items-admin-panel" data-admin-page="special-items" hidden>
               <div class="section-heading">
                 <div>
                   <p class="eyebrow">Limited-time offerings</p>
@@ -257,7 +266,7 @@
               <div id="admin-special-items-list" class="admin-special-items-list"></div>
             </section>
 
-            <section class="panel gcash-settings-panel">
+            <section id="admin-page-payment" class="panel gcash-settings-panel" data-admin-page="payment" hidden>
               <div class="section-heading">
                 <div>
                   <p class="eyebrow">Payment setup</p>
@@ -283,7 +292,7 @@
               </form>
             </section>
 
-            <section class="panel admin-orders-panel">
+            <section id="admin-page-orders" class="panel admin-orders-panel" data-admin-page="orders" hidden>
               <div class="section-heading">
                 <div>
                   <p class="eyebrow">Transactions</p>
@@ -321,7 +330,7 @@
               </div>
             </section>
 
-            <div class="admin-layout">
+            <div id="admin-page-menu" class="admin-layout" data-admin-page="menu" hidden>
               <section class="panel">
                 <h4 id="menu-form-title">Add a menu item</h4>
                 <form id="menu-form" class="menu-form">
@@ -440,6 +449,8 @@
         </section>
 
       </main>
+
+      <div id="app-notifications" class="app-notifications" aria-live="polite" aria-relevant="additions"></div>
 
       <footer class="site-footer">
         <div class="footer-content">
