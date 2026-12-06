@@ -16,6 +16,10 @@ Customers choose dine-in, takeout, or delivery before ordering, and can change t
 
 Admins can enable/disable delivery and manage published announcements in the store dashboard. Published announcements appear on the landing page and are refreshed while the site is open.
 
+The Special Items page lists admin-managed products with descriptions, prices, and a scheduled sale start time. Items can be published, hidden, updated, or deleted; published items are labeled as upcoming until their sale start time.
+
+For automatic delivery-route distances, configure `GOOGLE_MAPS_API_KEY` on the server with a Google Maps Distance Matrix API key and billing enabled. Customers can share their browser location or enter an address; the server requests the driving distance from Suarez Farms, Naujan, Oriental Mindoro 5204, and the checkout shows a Google Maps directions link. If no key is configured or a route cannot be found, customers can open Google Maps and enter the one-way KM estimate manually. Keep the key server-side and restrict it to the Distance Matrix API.
+
 Customers can look up guest orders using the GCash reference number, and account holders can browse order history and reorder. Admins can review payment references and optional receipt uploads, verify and prepare, reject/cancel, update order status, search/filter orders, view summary KPIs, and manage menu availability and prices. The admin dashboard refreshes incoming orders automatically while open.
 
 ## Deploy to Vercel with Supabase
@@ -29,7 +33,7 @@ The Vercel deployment uses Supabase instead of local SQLite. The app persists it
    - `SUPABASE_URL`: the project URL from Supabase **Project Settings → API**.
    - `SUPABASE_SERVICE_ROLE_KEY`: the service-role key from that page. Keep it server-only; never add it to browser code or commit it.
    - `ADMIN_PASSWORD`: a new, strong admin password.
-   - Optionally set `ADMIN_USERNAME` (defaults to `adminsuarez`), `GCASH_MERCHANT_NAME`, and `GCASH_MERCHANT_NUMBER`.
+   - Optionally set `ADMIN_USERNAME` (defaults to `adminsuarez`), `GCASH_MERCHANT_NAME`, `GCASH_MERCHANT_NUMBER`, and `GOOGLE_MAPS_API_KEY`.
 5. Redeploy the project. On first request, the app clears the old seeded menu and demo orders once, then initializes the empty menu and default add-ons in Supabase.
 
 The one-time reset removes the old seeded menu and only the two known demonstration orders; other customer orders and accounts are preserved. Configure the shop's GCash number and QR code in the admin dashboard before checkout.

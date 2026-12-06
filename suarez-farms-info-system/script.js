@@ -36,6 +36,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const announcementForm = document.getElementById("announcement-form");
   const adminAnnouncementList = document.getElementById("admin-announcement-list");
   const landingAnnouncementList = document.getElementById("landing-announcement-list");
+  const specialItemForm = document.getElementById("special-item-form");
+  const adminSpecialItemsList = document.getElementById("admin-special-items-list");
+  const specialItemsList = document.getElementById("special-items-list");
+  const deliveryDistanceMessage = document.getElementById("delivery-distance-message");
+  const deliveryMapsLink = document.getElementById("delivery-google-maps-link");
   const guestCustomerFields = document.getElementById("guest-customer-fields");
   const receiptUpload = document.getElementById("receipt-upload");
   const receiptPreview = document.getElementById("receipt-preview");
@@ -108,6 +113,9 @@ document.addEventListener("DOMContentLoaded", () => {
   let deliveryEnabled = true;
   let adminAnnouncements = [];
   let currentAnnouncementId = null;
+  let adminSpecialItems = [];
+  let currentSpecialItemId = null;
+  let calculatedDestination = "";
   let customerOrdersCache = [];
   let lastGuestOrder = null;
   let addons = [];
@@ -203,6 +211,11 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     window.scrollTo(0, 0);
     if (page !== "orders" && orderModeDialog.open) orderModeDialog.close();
+    if (page === "special-items") {
+      loadSpecialItems().catch((error) => {
+        specialItemsList.innerHTML = `<p class="empty-state">${escapeHtml(error.message)}</p>`;
+      });
+    }
     if (page === "orders" && currentUser?.role !== "admin") {
       showOrderModeDialog().catch((error) => showStoreMessage(error.message, true));
     }
@@ -754,6 +767,55 @@ document.addEventListener("DOMContentLoaded", () => {
       : `<p class="empty-state">No announcements yet.</p>`;
   }
 
+  function specialItemSaleState(item) {
+    return Date.parse(item.startsAt) <= Date.now() ? "On sale now" : "Coming soon";
+  }
+
+  function renderSpecialItems(items) {
+    specialItemsList.innerHTML = items.length
+      ? items.map((item) => `
+        <article class="special-item-card">
+          <span class="special-item-status">${escapeHtml(specialItemSaleState(item))}</span>
+          <h3>${escapeHtml(item.name)}</h3>
+          <p>${escapeHtml(item.description).replace(/\n/g, "<br>")}</p>
+          <p class="special-item-price">${money(item.price)}</p>
+          <p class="special-item-date">${specialItemSaleState(item) === "Coming soon" ? "Available from" : "On sale since"} ${escapeHtml(formatDate(item.startsAt))}</p>
+          <a class="secondary-btn" href="#orders">Browse the menu</a>
+        </article>
+      `).join("")
+      : `<p class="empty-state">No special items are posted right now. Check back soon.</p>`;
+  }
+
+  function renderAdminSpecialItems() {
+    adminSpecialItemsList.innerHTML = adminSpecialItems.length
+      ? adminSpecialItems.map((item) => `
+        <article class="admin-announcement-row">
+          <div>
+            <strong>${escapeHtml(item.name)} · ${money(item.price)}</strong>
+            <span class="order-badge">${item.active ? escapeHtml(specialItemSaleState(item)) : "Hidden"}</span>
+            <p>${escapeHtml(item.description)}</p>
+            <p>Sale starts ${escapeHtml(formatDate(item.startsAt))}</p>
+          </div>
+          <div class="order-actions">
+            <button class="secondary-btn edit-special-item" type="button" data-special-item-id="${escapeHtml(item.id)}">Edit</button>
+            <button class="secondary-btn delete-special-item" type="button" data-special-item-id="${escapeHtml(item.id)}">Delete</button>
+          </div>
+        </article>
+      `).join("")
+      : `<p class="empty-state">No special items yet.</p>`;
+  }
+
+  function localDateTimeValue(value) {
+    const date = new Date(value);
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    return date.toISOString().slice(0, 16);
+  }
+
+  async function loadSpecialItems() {
+    const result = await api("/api/special-items");
+    renderSpecialItems(result.specialItems);
+  }
+
   async function loadMenu() {
     const result = await api("/api/menu");
     menu = result.menu;
@@ -809,7 +871,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function loadAdminData() {
-    const [menuResult, orderResult, categoryResult, dashboard, paymentConfig, orderSettings, announcements] = await Promise.all([
+    const [menuResult, orderResult, categoryResult, dashboard, paymentConfig, orderSettings, announcements, specialItems] = await Promise.all([
       api("/api/admin/menu"),
       fetchAdminOrders(),
       api("/api/admin/categories"),
@@ -817,6 +879,7 @@ document.addEventListener("DOMContentLoaded", () => {
       api("/api/admin/settings/gcash"),
       api("/api/admin/settings/order"),
       api("/api/admin/announcements"),
+      api("/api/admin/special-items"),
     ]);
     adminCategories = categoryResult.categories;
     renderAdminCategories(menuCategorySelect.value);
@@ -835,6 +898,8 @@ document.addEventListener("DOMContentLoaded", () => {
     riderAvailabilityToggle.checked = deliveryEnabled;
     adminAnnouncements = announcements.announcements;
     renderAdminAnnouncements();
+    adminSpecialItems = specialItems.specialItems;
+    renderAdminSpecialItems();
     document.getElementById("gcash-merchant-name").value = paymentConfig.merchantName || "";
     document.getElementById("gcash-merchant-number").value = paymentConfig.merchantNumber || "";
     gcashQrPreview.src = paymentConfig.qrImageUrl || "";
@@ -1159,7 +1224,104 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   deliveryAddress.addEventListener("input", () => {
     checkoutMessage.textContent = "";
+    if (calculatedDestination && deliveryAddress.value.trim() !== calculatedDestination) {
+      calculatedDestination = "";
+      deliveryDistance.value = "";
+      deliveryMapsLink.hidden = true;
+      deliveryDistanceMessage.textContent = "Address changed. Recalculate the route distance.";
+      renderCart();
+      renderCheckoutBreakdown();
+    }
     updatePaymentMethodUI();
+  });
+
+  function setDeliveryMapsLink(destination) {
+    const directions = new URL("https://www.google.com/maps/dir/");
+    directions.searchParams.set("api", "1");
+    directions.searchParams.set("origin", "Suarez Farms Naujan Oriental Mindoro 5204 Philippines");
+    directions.searchParams.set("destination", destination);
+    directions.searchParams.set("travelmode", "driving");
+    deliveryMapsLink.href = directions.toString();
+    deliveryMapsLink.hidden = false;
+  }
+
+  async function lookupDeliveryDistance(destination) {
+    if (!destination) {
+      deliveryDistanceMessage.textContent = "Enter your delivery address first.";
+      deliveryDistanceMessage.classList.add("error-message");
+      return;
+    }
+    calculatedDestination = deliveryAddress.value.trim();
+    const mapDestination = destination.address ||
+      `${destination.latitude},${destination.longitude}`;
+    setDeliveryMapsLink(mapDestination);
+    const calculateButton = document.getElementById("calculate-delivery-distance");
+    const locationButton = document.getElementById("use-current-location");
+    calculateButton.disabled = true;
+    locationButton.disabled = true;
+    deliveryDistanceMessage.classList.remove("error-message");
+    deliveryDistanceMessage.textContent = "Calculating the driving route from Suarez Farms…";
+    try {
+      const result = await api("/api/delivery-distance", {
+        method: "POST",
+        body: JSON.stringify(destination),
+      });
+      deliveryDistance.value = result.distanceKm.toFixed(2);
+      deliveryDistanceMessage.textContent =
+        `Google Maps driving distance: ${result.distanceText} (${result.distanceKm.toFixed(2)} KM one way).`;
+      renderCart();
+      renderCheckoutBreakdown();
+      updatePaymentMethodUI();
+    } catch (error) {
+      deliveryDistanceMessage.textContent = `${error.message} You can still enter the route distance manually.`;
+      deliveryDistanceMessage.classList.add("error-message");
+      deliveryDistance.focus();
+      updatePaymentMethodUI();
+    } finally {
+      calculateButton.disabled = false;
+      locationButton.disabled = false;
+    }
+  }
+
+  document.getElementById("calculate-delivery-distance").addEventListener("click", () => {
+    const address = deliveryAddress.value.trim();
+    lookupDeliveryDistance(address ? { address } : null)
+      .catch((error) => {
+        deliveryDistanceMessage.textContent = error.message;
+        deliveryDistanceMessage.classList.add("error-message");
+      });
+  });
+
+  document.getElementById("use-current-location").addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      deliveryDistanceMessage.textContent = "This browser does not support location access. Enter your address instead.";
+      deliveryDistanceMessage.classList.add("error-message");
+      return;
+    }
+    const locationButton = document.getElementById("use-current-location");
+    locationButton.disabled = true;
+    deliveryDistanceMessage.classList.remove("error-message");
+    deliveryDistanceMessage.textContent = "Waiting for your location permission…";
+    navigator.geolocation.getCurrentPosition(async (position) => {
+      const latitude = Number(position.coords.latitude.toFixed(6));
+      const longitude = Number(position.coords.longitude.toFixed(6));
+      const coordinates = `${latitude},${longitude}`;
+      deliveryAddress.value = coordinates;
+      try {
+        await lookupDeliveryDistance({ latitude, longitude });
+      } catch (error) {
+        deliveryDistanceMessage.textContent = error.message;
+        deliveryDistanceMessage.classList.add("error-message");
+      } finally {
+        locationButton.disabled = false;
+      }
+    }, (error) => {
+      deliveryDistanceMessage.textContent = error.code === error.PERMISSION_DENIED
+        ? "Location access was denied. Enter your address manually or allow location access in your browser."
+        : "Could not read your location. Enter your address manually or try again.";
+      deliveryDistanceMessage.classList.add("error-message");
+      locationButton.disabled = false;
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
   });
   receiptUpload.addEventListener("change", () => {
     if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
@@ -1611,11 +1773,84 @@ document.addEventListener("DOMContentLoaded", () => {
     renderLandingAnnouncements(result.announcements);
   }
 
+  specialItemForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const message = document.getElementById("special-item-message");
+    const startsAtValue = document.getElementById("special-item-starts-at").value;
+    const payload = {
+      name: document.getElementById("special-item-name").value.trim(),
+      description: document.getElementById("special-item-description").value.trim(),
+      price: Number(document.getElementById("special-item-price").value),
+      startsAt: startsAtValue ? new Date(startsAtValue).toISOString() : "",
+      active: document.getElementById("special-item-active").checked,
+    };
+    try {
+      await api(currentSpecialItemId
+        ? `/api/admin/special-items/${currentSpecialItemId}`
+        : "/api/admin/special-items", {
+        method: currentSpecialItemId ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+      });
+      specialItemForm.reset();
+      currentSpecialItemId = null;
+      document.getElementById("special-item-active").checked = true;
+      document.getElementById("cancel-special-item-edit").hidden = true;
+      message.classList.remove("error-message");
+      message.textContent = "Special item saved.";
+      const result = await api("/api/admin/special-items");
+      adminSpecialItems = result.specialItems;
+      renderAdminSpecialItems();
+      await loadSpecialItems();
+    } catch (error) {
+      message.textContent = error.message;
+      message.classList.add("error-message");
+    }
+  });
+
+  document.getElementById("cancel-special-item-edit").addEventListener("click", () => {
+    specialItemForm.reset();
+    currentSpecialItemId = null;
+    document.getElementById("special-item-active").checked = true;
+    document.getElementById("cancel-special-item-edit").hidden = true;
+    document.getElementById("special-item-message").textContent = "";
+  });
+
+  adminSpecialItemsList.addEventListener("click", async (event) => {
+    const editButton = event.target.closest(".edit-special-item");
+    const deleteButton = event.target.closest(".delete-special-item");
+    if (!editButton && !deleteButton) return;
+    const item = adminSpecialItems.find((entry) =>
+      entry.id === (editButton || deleteButton).dataset.specialItemId,
+    );
+    if (!item) return;
+    if (editButton) {
+      currentSpecialItemId = item.id;
+      document.getElementById("special-item-name").value = item.name;
+      document.getElementById("special-item-price").value = item.price;
+      document.getElementById("special-item-description").value = item.description;
+      document.getElementById("special-item-starts-at").value = localDateTimeValue(item.startsAt);
+      document.getElementById("special-item-active").checked = item.active;
+      document.getElementById("cancel-special-item-edit").hidden = false;
+      document.getElementById("special-item-name").focus();
+      return;
+    }
+    if (!window.confirm(`Delete "${item.name}"?`)) return;
+    try {
+      await api(`/api/admin/special-items/${item.id}`, { method: "DELETE" });
+      adminSpecialItems = adminSpecialItems.filter((entry) => entry.id !== item.id);
+      renderAdminSpecialItems();
+      await loadSpecialItems();
+    } catch (error) {
+      showStoreMessage(error.message, true);
+    }
+  });
+
   Promise.all([
     loadMenu(),
     refreshSession(),
     api("/api/addons").then((result) => { addons = result.addons; }),
     loadLandingAnnouncements(),
+    loadSpecialItems(),
   ]).catch((error) => {
     showStoreMessage(`Ordering service unavailable: ${error.message}`, true);
   });
@@ -1623,6 +1858,8 @@ document.addEventListener("DOMContentLoaded", () => {
   window.setInterval(() => {
     loadLandingAnnouncements().catch((error) =>
       console.error(`Announcement refresh failed: ${error.message}`));
+    loadSpecialItems().catch((error) =>
+      console.error(`Special items refresh failed: ${error.message}`));
     if (activePage !== "orders") return;
     if (currentUser?.role === "admin" && !adminDashboard.hidden) {
       loadAdminOrders().catch((error) => showStoreMessage(error.message, true));

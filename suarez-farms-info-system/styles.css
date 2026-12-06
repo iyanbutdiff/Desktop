@@ -2216,6 +2216,124 @@ button.secondary-btn:hover,
   font-weight: 600;
 }
 
+.special-items-page {
+  min-height: 45vh;
+  padding: clamp(24px, 5vw, 56px) clamp(20px, 5vw, 72px);
+  background: var(--panel-soft);
+}
+
+.special-items-page > .section-heading {
+  margin-bottom: 24px;
+}
+
+.special-items-page h2 {
+  margin: 8px 0;
+  color: var(--brown-900);
+  font-family: "Poppins", sans-serif;
+}
+
+.special-items-page .section-heading p:last-child {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.special-items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 18px;
+}
+
+.special-item-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 260px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+
+.special-item-status {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #fff4d6;
+  color: #765300;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.special-item-card h3 {
+  margin: 0;
+  color: var(--brown-900);
+  font-family: "Poppins", sans-serif;
+}
+
+.special-item-card > p {
+  margin: 0;
+}
+
+.special-item-card > p:nth-of-type(1) {
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.special-item-card .special-item-price {
+  color: var(--brown-900);
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.special-item-card .special-item-date {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.special-items-admin-panel {
+  margin: 20px 0;
+}
+
+.special-item-form {
+  display: grid;
+  gap: 10px;
+}
+
+.special-item-form input:not([type="checkbox"]),
+.special-item-form textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font: inherit;
+}
+
+.special-item-form textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.admin-special-items-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.delivery-location-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.delivery-maps-link {
+  width: fit-content;
+  color: var(--brown-700);
+  font-weight: 600;
+}
+
 @media (max-width: 640px) {
   .order-mode-options {
     grid-template-columns: 1fr;
@@ -2227,6 +2345,10 @@ button.secondary-btn:hover,
 
   .admin-announcement-row {
     flex-direction: column;
+  }
+
+  .delivery-location-actions > button {
+    width: 100%;
   }
 }
 

@@ -28,6 +28,7 @@
         </div>
         <nav class="main-nav" aria-label="Main navigation">
           <a href="#overview">Overview</a>
+          <a href="#special-items">Special Items</a>
           <a href="#orders">Orders</a>
           <a href="#contacts">Contacts</a>
           <a href="#photos">Photos</a>
@@ -57,6 +58,7 @@
             </p>
             <div class="cta-row">
               <a class="primary-btn" href="#orders">Browse orders</a>
+              <a class="secondary-btn" href="#special-items">View special items</a>
               <a class="secondary-btn" href="#photos">Explore photos</a>
             </div>
           </div>
@@ -89,6 +91,19 @@
               Suarez Farms is a cozy café in Naujan, Oriental Mindoro, made for
               slowing down, enjoying coffee, and taking in the fresh countryside air.
             </p>
+          </section>
+        </section>
+
+        <section id="special-items" class="page-view" data-page-view="special-items" aria-label="Special Items" hidden>
+          <section class="special-items-page">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Limited-time offerings</p>
+                <h2>Special Items</h2>
+                <p>Discover upcoming and current specials from Suarez Farms.</p>
+              </div>
+            </div>
+            <div id="special-items-list" class="special-items-grid" aria-live="polite"></div>
           </section>
         </section>
 
@@ -214,6 +229,32 @@
                 <p id="announcement-message" class="notice" role="status" aria-live="polite"></p>
               </form>
               <div id="admin-announcement-list" class="admin-announcement-list"></div>
+            </section>
+
+            <section class="panel special-items-admin-panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Limited-time offerings</p>
+                  <h3>Manage special items</h3>
+                </div>
+              </div>
+              <form id="special-item-form" class="special-item-form">
+                <label class="field-label" for="special-item-name">Product name</label>
+                <input id="special-item-name" name="name" type="text" maxlength="100" required />
+                <label class="field-label" for="special-item-price">Price (₱)</label>
+                <input id="special-item-price" name="price" type="number" min="0.01" max="100000" step="0.01" required />
+                <label class="field-label" for="special-item-description">Description</label>
+                <textarea id="special-item-description" name="description" maxlength="1000" rows="4" required></textarea>
+                <label class="field-label" for="special-item-starts-at">Sale starts (your local time)</label>
+                <input id="special-item-starts-at" name="startsAt" type="datetime-local" required />
+                <label class="checkbox-label"><input id="special-item-active" type="checkbox" checked /> Show on Special Items page</label>
+                <div class="form-actions">
+                  <button class="primary-btn" type="submit">Save special item</button>
+                  <button id="cancel-special-item-edit" class="secondary-btn" type="button" hidden>Cancel edit</button>
+                </div>
+                <p id="special-item-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+              <div id="admin-special-items-list" class="admin-special-items-list"></div>
             </section>
 
             <section class="panel gcash-settings-panel">
@@ -412,6 +453,7 @@
           <nav class="footer-links" aria-label="Footer navigation">
             <h3 class="footer-heading">Explore</h3>
             <a href="#overview">Overview</a>
+            <a href="#special-items">Special Items</a>
             <a href="#orders">Orders</a>
             <a href="#contacts">Contacts</a>
             <a href="#photos">Photos</a>
@@ -471,9 +513,16 @@
         <div id="delivery-fields" class="delivery-fields" hidden>
           <label class="field-label" for="delivery-address">Delivery address</label>
           <input id="delivery-address" name="deliveryAddress" type="text" maxlength="240" placeholder="Street, barangay, and town" />
-          <label class="field-label" for="delivery-distance">One-way distance from Suarez Farms (KM)</label>
-          <input id="delivery-distance" name="distanceKm" type="number" min="0.1" max="100" step="0.1" inputmode="decimal" />
-          <p class="upload-help">Enter the Google Maps one-way distance. Round trip is calculated automatically; update this estimate if needed.</p>
+          <div class="delivery-location-actions">
+            <button id="use-current-location" class="secondary-btn" type="button">Use my current location</button>
+            <button id="calculate-delivery-distance" class="secondary-btn" type="button">Calculate from address</button>
+          </div>
+          <p class="upload-help">With your permission, your location or address is sent to Google Maps to calculate a driving distance from Suarez Farms.</p>
+          <p id="delivery-distance-message" class="notice" role="status" aria-live="polite"></p>
+          <a id="delivery-google-maps-link" class="delivery-maps-link" target="_blank" rel="noopener noreferrer" hidden>Open route in Google Maps</a>
+          <label class="field-label" for="delivery-distance">One-way route distance from Suarez Farms (KM)</label>
+          <input id="delivery-distance" name="distanceKm" type="number" min="0.1" max="100" step="0.01" inputmode="decimal" />
+          <p class="upload-help">Allow location access or enter your address, then calculate the Google Maps driving route. If automatic lookup is unavailable, open the route in Google Maps and enter its distance here.</p>
         </div>
         <div id="checkout-breakdown" class="checkout-breakdown" aria-live="polite"></div>
         <fieldset class="payment-method-options">

@@ -21,6 +21,7 @@ const STATE_TABLE = "suarez_farms_state";
 const PUBLIC_BUCKET = "suarez-farms-public";
 const PRIVATE_BUCKET = "suarez-farms-private";
 const lookupAttempts = new Map();
+const distanceLookupAttempts = new Map();
 const localSessions = new Map();
 let DatabaseSync;
 let database;
@@ -162,6 +163,7 @@ function emptyStore() {
     menu: [],
     orders: [],
     announcements: [],
+    specialItems: [],
     categories: [],
     addons: [
       { id: "espresso-shot", name: "Extra espresso shot", price: 25, available: true },
@@ -204,6 +206,7 @@ async function readSupabaseStore() {
     menu: Array.isArray(row.state.menu) ? row.state.menu : [],
     orders: Array.isArray(row.state.orders) ? row.state.orders : [],
     announcements: Array.isArray(row.state.announcements) ? row.state.announcements : [],
+    specialItems: Array.isArray(row.state.specialItems) ? row.state.specialItems : [],
     categories: Array.isArray(row.state.categories) ? row.state.categories : [],
     addons: Array.isArray(row.state.addons) ? row.state.addons : [],
     settings: row.state.settings && typeof row.state.settings === "object"
@@ -341,12 +344,15 @@ async function readStore() {
     "SELECT key, value FROM store_settings",
   ).all().map((setting) => [setting.key, setting.value]));
   let announcements = [];
+  let specialItems = [];
   try {
     announcements = JSON.parse(settings.announcements || "[]");
+    specialItems = JSON.parse(settings.special_items || "[]");
   } catch {
-    throw new Error("Stored announcements have an invalid structure.");
+    throw new Error("Stored announcement or special-item data has an invalid structure.");
   }
   delete settings.announcements;
+  delete settings.special_items;
 
   return {
     users,
@@ -356,6 +362,7 @@ async function readStore() {
     addons,
     settings,
     announcements,
+    specialItems,
     menuCatalogVersion: metadata ? Number(metadata.value) : 0,
   };
 }
@@ -483,6 +490,7 @@ async function writeStore(store) {
         insertSetting.run(key, value);
       }
       insertSetting.run("announcements", JSON.stringify(store.announcements || []));
+      insertSetting.run("special_items", JSON.stringify(store.specialItems || []));
     }
     database.exec("COMMIT");
     return true;
@@ -816,15 +824,28 @@ function deliveryRateFor(date = new Date()) {
 }
 
 function checkOrderLookupRateLimit(request) {
+  return checkRateLimit(request, lookupAttempts, 12);
+}
+
+function checkRateLimit(request, registry, limit) {
   const forwardedAddress = request.headers["x-forwarded-for"];
   const address = (typeof forwardedAddress === "string" && forwardedAddress.split(",")[0].trim()) ||
     request.socket?.remoteAddress || "unknown";
   const now = Date.now();
-  const attempts = (lookupAttempts.get(address) || []).filter((time) => now - time < 60_000);
-  if (attempts.length >= 12) return false;
+  const attempts = (registry.get(address) || []).filter((time) => now - time < 60_000);
+  if (attempts.length >= limit) return false;
   attempts.push(now);
-  lookupAttempts.set(address, attempts);
+  registry.set(address, attempts);
   return true;
+}
+
+function validSpecialItem(body) {
+  return validText(body.name, 100) &&
+    validText(body.description, 1000) &&
+    typeof body.price === "number" && Number.isFinite(body.price) &&
+    body.price > 0 && body.price <= 100000 &&
+    typeof body.startsAt === "string" && Number.isFinite(Date.parse(body.startsAt)) &&
+    typeof body.active === "boolean";
 }
 
 function parseMenuPhoto(photo) {
@@ -1284,6 +1305,86 @@ async function handleRequest(request, response) {
     return;
   }
 
+  if (request.method === "GET" && pathname === "/api/special-items") {
+    const store = await readStore();
+    const items = (store.specialItems || [])
+      .filter((item) => item.active)
+      .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt));
+    jsonResponse(response, 200, { specialItems: items });
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/admin/special-items") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const store = await readStore();
+    jsonResponse(response, 200, { specialItems: store.specialItems || [] });
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/admin/special-items") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const body = await readJson(request);
+    if (!validSpecialItem(body)) {
+      sendError(response, 400, "Enter a product name, description, valid price, sale start time, and publication status.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      const specialItem = {
+        id: randomBytes(8).toString("hex").toUpperCase(),
+        name: body.name.trim(),
+        description: body.description.trim(),
+        price: Number(body.price.toFixed(2)),
+        startsAt: new Date(body.startsAt).toISOString(),
+        active: body.active,
+        updatedAt: new Date().toISOString(),
+      };
+      store.specialItems = [...(store.specialItems || []), specialItem];
+      return { specialItem };
+    });
+    jsonResponse(response, 201, result);
+    return;
+  }
+
+  const specialItemMatch = pathname.match(/^\/api\/admin\/special-items\/([A-F0-9]{16})$/);
+  if (specialItemMatch && ["PUT", "DELETE"].includes(request.method)) {
+    if (!(await requireRole(request, response, "admin"))) return;
+    if (request.method === "DELETE") {
+      const result = await updateStore((store) => {
+        const before = store.specialItems || [];
+        store.specialItems = before.filter((item) => item.id !== specialItemMatch[1]);
+        return { deleted: store.specialItems.length !== before.length };
+      });
+      if (!result.deleted) {
+        sendError(response, 404, "Special item not found.");
+        return;
+      }
+      jsonResponse(response, 200, { deleted: true });
+      return;
+    }
+    const body = await readJson(request);
+    if (!validSpecialItem(body)) {
+      sendError(response, 400, "Enter a product name, description, valid price, sale start time, and publication status.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      const specialItem = (store.specialItems || []).find((item) => item.id === specialItemMatch[1]);
+      if (!specialItem) return { error: "Special item not found." };
+      specialItem.name = body.name.trim();
+      specialItem.description = body.description.trim();
+      specialItem.price = Number(body.price.toFixed(2));
+      specialItem.startsAt = new Date(body.startsAt).toISOString();
+      specialItem.active = body.active;
+      specialItem.updatedAt = new Date().toISOString();
+      return { specialItem };
+    });
+    if (result.error) {
+      sendError(response, 404, result.error);
+      return;
+    }
+    jsonResponse(response, 200, result);
+    return;
+  }
+
   if (request.method === "GET" && pathname === "/api/admin/announcements") {
     if (!(await requireRole(request, response, "admin"))) return;
     const store = await readStore();
@@ -1350,6 +1451,73 @@ async function handleRequest(request, response) {
       return;
     }
     jsonResponse(response, 200, result);
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/delivery-distance") {
+    if (!checkRateLimit(request, distanceLookupAttempts, 10)) {
+      sendError(response, 429, "Too many distance lookups. Please wait a minute and try again.");
+      return;
+    }
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+    if (!apiKey) {
+      sendError(response, 503, "Automatic distance lookup is not configured. Open Google Maps and enter the route distance manually.");
+      return;
+    }
+    const body = await readJson(request);
+    let destination;
+    if (typeof body.address === "string" && validText(body.address, 240)) {
+      destination = body.address.trim();
+    } else if (typeof body.latitude === "number" && Number.isFinite(body.latitude) &&
+      body.latitude >= -90 && body.latitude <= 90 &&
+      typeof body.longitude === "number" && Number.isFinite(body.longitude) &&
+      body.longitude >= -180 && body.longitude <= 180) {
+      destination = `${body.latitude},${body.longitude}`;
+    } else {
+      sendError(response, 400, "Enter a delivery address or share a valid current location.");
+      return;
+    }
+    const mapsUrl = new URL("https://maps.googleapis.com/maps/api/distancematrix/json");
+    mapsUrl.searchParams.set("origins", "Suarez Farms, Naujan, Oriental Mindoro 5204, Philippines");
+    mapsUrl.searchParams.set("destinations", destination);
+    mapsUrl.searchParams.set("mode", "driving");
+    mapsUrl.searchParams.set("units", "metric");
+    mapsUrl.searchParams.set("key", apiKey);
+    let mapsResponse;
+    try {
+      mapsResponse = await fetch(mapsUrl, { signal: AbortSignal.timeout(8000) });
+    } catch (error) {
+      sendError(response, 502, error.name === "TimeoutError"
+        ? "Google Maps distance lookup timed out. Open the route in Google Maps and enter the distance manually."
+        : "Google Maps could not calculate this route. Open the route in Google Maps and enter the distance manually.");
+      return;
+    }
+    if (!mapsResponse.ok) {
+      sendError(response, 502, "Google Maps distance lookup failed. Open the route in Google Maps and enter the distance manually.");
+      return;
+    }
+    let mapsResult;
+    try {
+      mapsResult = await mapsResponse.json();
+    } catch {
+      sendError(response, 502, "Google Maps returned an unreadable route response. Open the route in Google Maps and enter the distance manually.");
+      return;
+    }
+    if (!mapsResult || typeof mapsResult !== "object") {
+      sendError(response, 502, "Google Maps returned an invalid route response. Open the route in Google Maps and enter the distance manually.");
+      return;
+    }
+    const route = mapsResult.rows?.[0]?.elements?.[0];
+    if (mapsResult.status !== "OK" || route?.status !== "OK" ||
+      typeof route.distance?.value !== "number") {
+      sendError(response, 422, "Google Maps could not find a drivable route to that location. Check the address or enter the distance manually.");
+      return;
+    }
+    jsonResponse(response, 200, {
+      distanceKm: Math.round(route.distance.value / 10) / 100,
+      distanceText: route.distance.text,
+      destination,
+    });
     return;
   }
 
