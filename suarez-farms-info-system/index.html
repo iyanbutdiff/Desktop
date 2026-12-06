@@ -528,12 +528,12 @@
             <button id="use-current-location" class="secondary-btn" type="button">Use my current location</button>
             <button id="calculate-delivery-distance" class="secondary-btn" type="button">Calculate from address</button>
           </div>
-          <p class="upload-help">With your permission, your location or address is sent to Google Maps to calculate a driving distance from Suarez Farms.</p>
+          <p class="upload-help">Your address or shared location is sent from our server to Google Maps when configured, or to OpenStreetMap for the free routing fallback.</p>
           <p id="delivery-distance-message" class="notice" role="status" aria-live="polite"></p>
           <a id="delivery-google-maps-link" class="delivery-maps-link" target="_blank" rel="noopener noreferrer" hidden>Open route in Google Maps</a>
           <label class="field-label" for="delivery-distance">One-way route distance from Suarez Farms (KM)</label>
           <input id="delivery-distance" name="distanceKm" type="number" min="0.1" max="100" step="0.01" inputmode="decimal" />
-          <p class="upload-help">Allow location access or enter your address, then calculate the Google Maps driving route. If automatic lookup is unavailable, open the route in Google Maps and enter its distance here.</p>
+          <p class="upload-help">Calculate the route by address or share your location. If automatic lookup is unavailable, enter the one-way KM distance manually. Free route data by <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
         </div>
         <div id="checkout-breakdown" class="checkout-breakdown" aria-live="polite"></div>
         <fieldset class="payment-method-options">

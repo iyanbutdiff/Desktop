@@ -23,6 +23,18 @@ const PRIVATE_BUCKET = "suarez-farms-private";
 const lookupAttempts = new Map();
 const distanceLookupAttempts = new Map();
 const localSessions = new Map();
+const DELIVERY_ORIGIN_ADDRESS = "Suarez Farms, Naujan, Oriental Mindoro 5204, Philippines";
+const DELIVERY_DISTANCE_SOURCES = new Set([
+  "Google Maps Routes API",
+  "OpenStreetMap / OSRM free routing fallback",
+  "Manual KM entry",
+]);
+const ROUTING_USER_AGENT = "SuarezFarmsOrdering/1.0";
+let nominatimQueue = Promise.resolve();
+let lastNominatimRequestAt = 0;
+let osrmQueue = Promise.resolve();
+let lastOsrmRequestAt = 0;
+let deliveryOriginCoordinatesPromise = null;
 let DatabaseSync;
 let database;
 
@@ -459,6 +471,7 @@ async function writeStore(store) {
           orderMode: order.orderMode || "dine_in",
           packaging: order.packaging || null,
           distanceKm: order.distanceKm ?? null,
+          distanceSource: order.distanceSource || "",
           deliveryFee: order.deliveryFee || 0,
           deliveryAddress: order.deliveryAddress || "",
           guestTrackingTokenHash: order.guestTrackingTokenHash || null,
@@ -838,6 +851,94 @@ function checkRateLimit(request, registry, limit) {
   attempts.push(now);
   registry.set(address, attempts);
   return true;
+}
+
+function geocodeWithNominatim(address) {
+  const resultPromise = nominatimQueue.then(async () => {
+    const waitMs = Math.max(0, 1000 - (Date.now() - lastNominatimRequestAt));
+    if (waitMs) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    lastNominatimRequestAt = Date.now();
+
+    const geocodeUrl = new URL("https://nominatim.openstreetmap.org/search");
+    geocodeUrl.searchParams.set("format", "jsonv2");
+    geocodeUrl.searchParams.set("countrycodes", "ph");
+    geocodeUrl.searchParams.set("limit", "1");
+    geocodeUrl.searchParams.set("q", address);
+    const response = await fetch(geocodeUrl, {
+      headers: {
+        "Accept-Language": "en",
+        "User-Agent": ROUTING_USER_AGENT,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) {
+      throw new Error(response.status === 429
+        ? "OpenStreetMap geocoding is temporarily rate limited."
+        : "OpenStreetMap geocoding is unavailable.");
+    }
+
+    const results = await response.json();
+    const latitude = Number(results?.[0]?.lat);
+    const longitude = Number(results?.[0]?.lon);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      throw new Error("OpenStreetMap could not find that address.");
+    }
+    return { latitude, longitude };
+  });
+  nominatimQueue = resultPromise.then(() => undefined, () => undefined);
+  return resultPromise;
+}
+
+function getDeliveryOriginCoordinates() {
+  if (!deliveryOriginCoordinatesPromise) {
+    deliveryOriginCoordinatesPromise = geocodeWithNominatim(DELIVERY_ORIGIN_ADDRESS)
+      .catch((error) => {
+        deliveryOriginCoordinatesPromise = null;
+        throw error;
+      });
+  }
+  return deliveryOriginCoordinatesPromise;
+}
+
+async function getOsrmDrivingDistance(destination) {
+  const origin = await getDeliveryOriginCoordinates();
+  const destinationCoordinates = destination.address
+    ? await geocodeWithNominatim(destination.address)
+    : destination.coordinates;
+  const routeUrl = new URL(
+    `https://router.project-osrm.org/route/v1/driving/${origin.longitude},${origin.latitude};${destinationCoordinates.longitude},${destinationCoordinates.latitude}`,
+  );
+  routeUrl.searchParams.set("overview", "false");
+  const responsePromise = osrmQueue.then(async () => {
+    const waitMs = Math.max(0, 1000 - (Date.now() - lastOsrmRequestAt));
+    if (waitMs) await new Promise((resolve) => setTimeout(resolve, waitMs));
+    lastOsrmRequestAt = Date.now();
+    return fetch(routeUrl, {
+      headers: { "User-Agent": ROUTING_USER_AGENT },
+      signal: AbortSignal.timeout(8000),
+    });
+  });
+  osrmQueue = responsePromise.then(() => undefined, () => undefined);
+  const response = await responsePromise;
+  if (!response.ok) {
+    throw new Error("The free OpenStreetMap routing service is unavailable.");
+  }
+
+  const result = await response.json();
+  const distanceMeters = result?.code === "Ok" ? result.routes?.[0]?.distance : null;
+  if (typeof distanceMeters !== "number" || !Number.isFinite(distanceMeters) ||
+    distanceMeters <= 0) {
+    throw new Error("OpenStreetMap could not find a drivable route.");
+  }
+  const distanceKm = Math.round(distanceMeters / 10) / 100;
+  if (distanceKm < 0.1 || distanceKm > 100) {
+    throw new Error("The route distance must be between 0.1 and 100 KM.");
+  }
+  return {
+    distanceKm,
+    distanceText: `${distanceKm.toFixed(2)} km`,
+  };
 }
 
 function validSpecialItem(body) {
@@ -1460,11 +1561,6 @@ async function handleRequest(request, response) {
       sendError(response, 429, "Too many distance lookups. Please wait a minute and try again.");
       return;
     }
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
-    if (!apiKey) {
-      sendError(response, 503, "Automatic distance lookup is not configured. Open Google Maps and enter the route distance manually.");
-      return;
-    }
     const body = await readJson(request);
     let destination;
     if (typeof body.address === "string" && validText(body.address, 240)) {
@@ -1485,61 +1581,91 @@ async function handleRequest(request, response) {
       sendError(response, 400, "Enter a delivery address or share a valid current location.");
       return;
     }
-    let mapsResponse;
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY;
+    if (apiKey) {
+      try {
+        const googleDestination = destination.address
+          ? { address: destination.address }
+          : {
+            location: {
+              latLng: {
+                latitude: destination.latitude,
+                longitude: destination.longitude,
+              },
+            },
+          };
+        const mapsResponse = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": apiKey,
+            "X-Goog-FieldMask": "routes.distanceMeters",
+          },
+          body: JSON.stringify({
+            origin: { address: DELIVERY_ORIGIN_ADDRESS },
+            destination: googleDestination,
+            travelMode: "DRIVE",
+            routingPreference: "TRAFFIC_UNAWARE",
+            computeAlternativeRoutes: false,
+            languageCode: "en-US",
+            units: "METRIC",
+          }),
+          signal: AbortSignal.timeout(8000),
+        });
+        if (mapsResponse.ok) {
+          const mapsResult = await mapsResponse.json();
+          const distanceMeters = mapsResult?.routes?.[0]?.distanceMeters;
+          if (typeof distanceMeters === "number" && Number.isFinite(distanceMeters) &&
+            distanceMeters > 0) {
+            const distanceKm = Math.round(distanceMeters / 10) / 100;
+            if (distanceKm >= 0.1 && distanceKm <= 100) {
+              jsonResponse(response, 200, {
+                distanceKm,
+                distanceText: `${distanceKm.toFixed(2)} km`,
+                source: "Google Maps Routes API",
+                message: "",
+              });
+              return;
+            }
+          }
+        }
+      } catch {
+        // Continue to the free routing provider when Google is unavailable.
+      }
+    }
+
     try {
-      mapsResponse = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Goog-Api-Key": apiKey,
-          "X-Goog-FieldMask": "routes.distanceMeters",
-        },
-        body: JSON.stringify({
-          origin: { address: "Suarez Farms, Naujan, Oriental Mindoro 5204, Philippines" },
-          destination,
-          travelMode: "DRIVE",
-          routingPreference: "TRAFFIC_UNAWARE",
-          computeAlternativeRoutes: false,
-          languageCode: "en-US",
-          units: "METRIC",
-        }),
-        signal: AbortSignal.timeout(8000),
+      const route = await getOsrmDrivingDistance(destination.address
+        ? { address: destination.address }
+        : {
+          coordinates: {
+            latitude: destination.latitude,
+            longitude: destination.longitude,
+          },
+        });
+      jsonResponse(response, 200, {
+        ...route,
+        source: "OpenStreetMap / OSRM free routing fallback",
+        message: apiKey
+          ? "Google Maps was unavailable; the route was calculated with the free OpenStreetMap / OSRM fallback."
+          : "Google Maps is not configured; the route was calculated with the free OpenStreetMap / OSRM fallback.",
       });
     } catch (error) {
-      sendError(response, 502, error.name === "TimeoutError"
-        ? "Google Maps route lookup timed out. Open the route in Google Maps and enter the distance manually."
-        : "Google Maps could not calculate this route. Open the route in Google Maps and enter the distance manually.");
-      return;
+      const knownReasons = new Set([
+        "The free OpenStreetMap routing service is unavailable.",
+        "OpenStreetMap geocoding is temporarily rate limited.",
+        "OpenStreetMap geocoding is unavailable.",
+        "OpenStreetMap could not find that address.",
+        "OpenStreetMap could not find a drivable route.",
+        "The route distance must be between 0.1 and 100 KM.",
+      ]);
+      const reason = error.name === "TimeoutError"
+        ? "The free route lookup timed out."
+        : knownReasons.has(error.message)
+          ? error.message
+          : "The free route lookup is temporarily unavailable.";
+      sendError(response, 502, `${apiKey ? "Google Maps and " : ""}${reason} Check the address or open the route in Google Maps and enter the one-way KM distance manually.`);
     }
-    if (!mapsResponse.ok) {
-      sendError(response, 502, mapsResponse.status === 401 || mapsResponse.status === 403
-        ? "Google Maps rejected this key. Verify the Routes API is enabled, billing is active, and the key is restricted to Routes API."
-        : "Google Maps route lookup failed. Open the route in Google Maps and enter the distance manually.");
-      return;
-    }
-    let mapsResult;
-    try {
-      mapsResult = await mapsResponse.json();
-    } catch {
-      sendError(response, 502, "Google Maps returned an unreadable route response. Open the route in Google Maps and enter the distance manually.");
-      return;
-    }
-    if (!mapsResult || typeof mapsResult !== "object") {
-      sendError(response, 502, "Google Maps returned an invalid route response. Open the route in Google Maps and enter the distance manually.");
-      return;
-    }
-    const distanceMeters = mapsResult.routes?.[0]?.distanceMeters;
-    if (typeof distanceMeters !== "number" || !Number.isFinite(distanceMeters) ||
-      distanceMeters <= 0) {
-      sendError(response, 422, "Google Maps could not find a drivable route to that location. Check the address or enter the distance manually.");
-      return;
-    }
-    const distanceKm = Math.round(distanceMeters / 10) / 100;
-    jsonResponse(response, 200, {
-      distanceKm,
-      distanceText: `${distanceKm.toFixed(2)} km`,
-      destination,
-    });
     return;
   }
 
@@ -1982,6 +2108,11 @@ async function handleRequest(request, response) {
         sendError(response, 400, "Enter a delivery address and a one-way distance from 0.1 to 100 KM.");
         return;
       }
+      if (body.distanceSource !== undefined &&
+        !DELIVERY_DISTANCE_SOURCES.has(body.distanceSource)) {
+        sendError(response, 400, "Choose Google Maps, OpenStreetMap, or manual KM as the distance source.");
+        return;
+      }
       deliveryRate = deliveryRateFor();
       if (deliveryRate === null) {
         sendError(response, 400, "Delivery is available from 9:00 AM to 9:00 PM. Please place your order during delivery hours.");
@@ -2098,6 +2229,9 @@ async function handleRequest(request, response) {
           orderMode: body.orderMode,
           packaging,
           distanceKm: body.orderMode === "delivery" ? body.distanceKm : null,
+          distanceSource: body.orderMode === "delivery"
+            ? body.distanceSource || "Manual KM entry"
+            : "",
           deliveryFee,
           deliveryAddress: body.orderMode === "delivery" ? body.deliveryAddress.trim() : "",
           total: totalInCents / 100,

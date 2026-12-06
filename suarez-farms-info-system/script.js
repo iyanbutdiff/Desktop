@@ -118,6 +118,8 @@ document.addEventListener("DOMContentLoaded", () => {
   let adminSpecialItems = [];
   let currentSpecialItemId = null;
   let calculatedDestination = "";
+  let deliveryDistanceSource = "";
+  const deliveryDistanceCache = new Map();
   let customerOrdersCache = [];
   let lastGuestOrder = null;
   let addons = [];
@@ -441,6 +443,9 @@ document.addEventListener("DOMContentLoaded", () => {
         chargeLines.push(`<p><span>Delivery fee</span><strong>${money(charges.fee / 100)}</strong></p>`);
       } else {
         chargeLines.push(`<p class="packaging-note"><span>Delivery fee</span><strong>Available 9:00 AM–9:00 PM</strong></p>`);
+      }
+      if (Number(deliveryDistance.value) > 0) {
+        chargeLines.push(`<p><span>Distance source</span><strong>${escapeHtml(deliveryDistanceSource || "Manual KM entry")}</strong></p>`);
       }
     }
     const extrasCents = selectedOrderMode === "takeout"
@@ -786,7 +791,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const chargeLines = order.packaging
       ? `<span>Utensils: ${money(order.packaging.utensilsFee)} · Meal boxes (${order.packaging.mealBoxCount}): ${money(order.packaging.mealBoxFee)}${order.packaging.paperBag ? " · Paper bag included" : ""}</span>`
       : order.orderMode === "delivery"
-        ? `<span>Delivery: ${Number(order.distanceKm).toFixed(1)} KM one way · ${money(order.deliveryFee)}${order.deliveryAddress ? ` · ${escapeHtml(order.deliveryAddress)}` : ""}</span>`
+        ? `<span>Delivery: ${Number(order.distanceKm).toFixed(1)} KM one way · ${money(order.deliveryFee)} · ${escapeHtml(order.distanceSource || "Manual KM entry")}${order.deliveryAddress ? ` · ${escapeHtml(order.deliveryAddress)}` : ""}</span>`
         : "";
     const statusLabels = {
       pending_verification: "Pending Verification",
@@ -1068,7 +1073,8 @@ document.addEventListener("DOMContentLoaded", () => {
          <li><span>Meal boxes × ${order.packaging.mealBoxCount}</span><strong>${money(order.packaging.mealBoxFee)}</strong></li>
          ${order.packaging.paperBag ? `<li><span>Packaging</span><strong>Paper bag included</strong></li>` : ""}`
       : order.orderMode === "delivery"
-        ? `<li><span>Delivery fee (${Number(order.distanceKm).toFixed(1)} KM one way)</span><strong>${money(order.deliveryFee)}</strong></li>`
+        ? `<li><span>Delivery fee (${Number(order.distanceKm).toFixed(1)} KM one way)</span><strong>${money(order.deliveryFee)}</strong></li>
+           <li><span>Distance source</span><strong>${escapeHtml(order.distanceSource || "Manual KM entry")}</strong></li>`
         : "";
     printWindow.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Receipt ${escapeHtml(order.id)}</title>
       <style>body{font:16px Arial,sans-serif;max-width:560px;margin:36px auto;padding:20px;color:#222}h1{font-size:24px}p{display:flex;justify-content:space-between;gap:14px}ul{padding:14px 0;border-top:1px solid #ccc;border-bottom:1px solid #ccc;list-style:none}li{display:flex;justify-content:space-between;gap:14px;margin:10px 0}.total{font-size:20px;font-weight:bold}</style>
@@ -1333,16 +1339,30 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
   deliveryDistance.addEventListener("input", () => {
+    const distance = Number(deliveryDistance.value);
+    deliveryDistanceSource = Number.isFinite(distance) && distance > 0
+      ? "Manual KM entry"
+      : "";
+    if (deliveryDistanceSource && deliveryAddress.value.trim()) {
+      calculatedDestination = deliveryAddress.value.trim();
+      deliveryDistanceMessage.classList.remove("error-message");
+      deliveryDistanceMessage.textContent = "Using manually entered one-way KM distance.";
+    } else if (!deliveryDistance.value) {
+      deliveryDistanceMessage.textContent = "";
+    }
     renderCart();
     renderCheckoutBreakdown();
     updatePaymentMethodUI();
   });
   deliveryAddress.addEventListener("input", () => {
     checkoutMessage.textContent = "";
+    const address = deliveryAddress.value.trim();
+    if (address) setDeliveryMapsLink(address);
+    else deliveryMapsLink.hidden = true;
     if (calculatedDestination && deliveryAddress.value.trim() !== calculatedDestination) {
       calculatedDestination = "";
       deliveryDistance.value = "";
-      deliveryMapsLink.hidden = true;
+      deliveryDistanceSource = "";
       deliveryDistanceMessage.textContent = "Address changed. Recalculate the route distance.";
       renderCart();
       renderCheckoutBreakdown();
@@ -1353,11 +1373,29 @@ document.addEventListener("DOMContentLoaded", () => {
   function setDeliveryMapsLink(destination) {
     const directions = new URL("https://www.google.com/maps/dir/");
     directions.searchParams.set("api", "1");
-    directions.searchParams.set("origin", "Suarez Farms Naujan Oriental Mindoro 5204 Philippines");
+    directions.searchParams.set("origin", "Suarez Farms, Naujan, Oriental Mindoro 5204, Philippines");
     directions.searchParams.set("destination", destination);
     directions.searchParams.set("travelmode", "driving");
     deliveryMapsLink.href = directions.toString();
     deliveryMapsLink.hidden = false;
+  }
+
+  function deliveryDistanceCacheKey(destination) {
+    return destination.address
+      ? `address:${destination.address.trim().toLowerCase().replace(/\s+/g, " ")}`
+      : `coordinates:${Number(destination.latitude).toFixed(6)},${Number(destination.longitude).toFixed(6)}`;
+  }
+
+  function applyDeliveryRouteResult(result) {
+    deliveryDistance.value = result.distanceKm.toFixed(2);
+    deliveryDistanceSource = result.source || "Automatic route lookup";
+    deliveryDistanceMessage.textContent = result.message
+      ? `${result.message} One-way distance: ${result.distanceText}.`
+      : `${deliveryDistanceSource} driving distance: ${result.distanceText}.`;
+    deliveryDistanceMessage.classList.remove("error-message");
+    renderCart();
+    renderCheckoutBreakdown();
+    updatePaymentMethodUI();
   }
 
   async function lookupDeliveryDistance(destination) {
@@ -1370,6 +1408,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const mapDestination = destination.address ||
       `${destination.latitude},${destination.longitude}`;
     setDeliveryMapsLink(mapDestination);
+    const lookupAddress = deliveryAddress.value.trim();
+    const cacheKey = deliveryDistanceCacheKey(destination);
+    const cachedResult = deliveryDistanceCache.get(cacheKey);
+    if (cachedResult) {
+      applyDeliveryRouteResult(cachedResult);
+      return;
+    }
     const calculateButton = document.getElementById("calculate-delivery-distance");
     const locationButton = document.getElementById("use-current-location");
     calculateButton.disabled = true;
@@ -1381,12 +1426,16 @@ document.addEventListener("DOMContentLoaded", () => {
         method: "POST",
         body: JSON.stringify(destination),
       });
-      deliveryDistance.value = result.distanceKm.toFixed(2);
-      deliveryDistanceMessage.textContent =
-        `Google Maps driving distance: ${result.distanceText} (${result.distanceKm.toFixed(2)} KM one way).`;
-      renderCart();
-      renderCheckoutBreakdown();
-      updatePaymentMethodUI();
+      if (deliveryAddress.value.trim() !== lookupAddress) {
+        deliveryDistanceMessage.textContent = "The address changed during lookup. Calculate the route again for the new address.";
+        deliveryDistanceMessage.classList.add("error-message");
+        return;
+      }
+      deliveryDistanceCache.set(cacheKey, result);
+      while (deliveryDistanceCache.size > 20) {
+        deliveryDistanceCache.delete(deliveryDistanceCache.keys().next().value);
+      }
+      applyDeliveryRouteResult(result);
     } catch (error) {
       deliveryDistanceMessage.textContent = `${error.message} You can still enter the route distance manually.`;
       deliveryDistanceMessage.classList.add("error-message");
@@ -1506,6 +1555,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (selectedOrderMode === "delivery") {
       payload.deliveryAddress = deliveryAddress.value.trim();
       payload.distanceKm = Number(deliveryDistance.value);
+      payload.distanceSource = deliveryDistanceSource || "Manual KM entry";
     }
     if (!currentUser) {
       payload.customerName = document.getElementById("guest-customer-name").value.trim();
@@ -1548,7 +1598,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <p><span>Status</span><strong>${statusText}</strong></p>
         <ul>${receiptItems}</ul>
         ${result.order.packaging ? `<p><span>Utensils</span><strong>${money(result.order.packaging.utensilsFee)}</strong></p><p><span>Meal boxes × ${result.order.packaging.mealBoxCount}</span><strong>${money(result.order.packaging.mealBoxFee)}</strong></p>${result.order.packaging.paperBag ? "<p><span>Packaging</span><strong>Paper bag included</strong></p>" : ""}` : ""}
-        ${result.order.orderMode === "delivery" ? `<p><span>Delivery fee</span><strong>${money(result.order.deliveryFee)}</strong></p>` : ""}
+        ${result.order.orderMode === "delivery" ? `<p><span>Delivery distance</span><strong>${Number(result.order.distanceKm).toFixed(2)} KM one way</strong></p><p><span>Distance source</span><strong>${escapeHtml(result.order.distanceSource || "Manual KM entry")}</strong></p><p><span>Delivery fee</span><strong>${money(result.order.deliveryFee)}</strong></p>` : ""}
         <p class="order-total"><span>${paymentMethod === "gcash" ? "Total paid" : "Total due"}</span><strong>${money(result.order.total)}</strong></p>
       `;
       orderConfirmationMessage.textContent = paymentMethod === "gcash"
