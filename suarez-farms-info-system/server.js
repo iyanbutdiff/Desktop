@@ -1467,33 +1467,53 @@ async function handleRequest(request, response) {
     const body = await readJson(request);
     let destination;
     if (typeof body.address === "string" && validText(body.address, 240)) {
-      destination = body.address.trim();
+      destination = { address: body.address.trim() };
     } else if (typeof body.latitude === "number" && Number.isFinite(body.latitude) &&
       body.latitude >= -90 && body.latitude <= 90 &&
       typeof body.longitude === "number" && Number.isFinite(body.longitude) &&
       body.longitude >= -180 && body.longitude <= 180) {
-      destination = `${body.latitude},${body.longitude}`;
+      destination = {
+        location: {
+          latLng: {
+            latitude: body.latitude,
+            longitude: body.longitude,
+          },
+        },
+      };
     } else {
       sendError(response, 400, "Enter a delivery address or share a valid current location.");
       return;
     }
-    const mapsUrl = new URL("https://maps.googleapis.com/maps/api/distancematrix/json");
-    mapsUrl.searchParams.set("origins", "Suarez Farms, Naujan, Oriental Mindoro 5204, Philippines");
-    mapsUrl.searchParams.set("destinations", destination);
-    mapsUrl.searchParams.set("mode", "driving");
-    mapsUrl.searchParams.set("units", "metric");
-    mapsUrl.searchParams.set("key", apiKey);
     let mapsResponse;
     try {
-      mapsResponse = await fetch(mapsUrl, { signal: AbortSignal.timeout(8000) });
+      mapsResponse = await fetch("https://routes.googleapis.com/directions/v2:computeRoutes", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask": "routes.distanceMeters",
+        },
+        body: JSON.stringify({
+          origin: { address: "Suarez Farms, Naujan, Oriental Mindoro 5204, Philippines" },
+          destination,
+          travelMode: "DRIVE",
+          routingPreference: "TRAFFIC_UNAWARE",
+          computeAlternativeRoutes: false,
+          languageCode: "en-US",
+          units: "METRIC",
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
     } catch (error) {
       sendError(response, 502, error.name === "TimeoutError"
-        ? "Google Maps distance lookup timed out. Open the route in Google Maps and enter the distance manually."
+        ? "Google Maps route lookup timed out. Open the route in Google Maps and enter the distance manually."
         : "Google Maps could not calculate this route. Open the route in Google Maps and enter the distance manually.");
       return;
     }
     if (!mapsResponse.ok) {
-      sendError(response, 502, "Google Maps distance lookup failed. Open the route in Google Maps and enter the distance manually.");
+      sendError(response, 502, mapsResponse.status === 401 || mapsResponse.status === 403
+        ? "Google Maps rejected this key. Verify the Routes API is enabled, billing is active, and the key is restricted to Routes API."
+        : "Google Maps route lookup failed. Open the route in Google Maps and enter the distance manually.");
       return;
     }
     let mapsResult;
@@ -1507,15 +1527,16 @@ async function handleRequest(request, response) {
       sendError(response, 502, "Google Maps returned an invalid route response. Open the route in Google Maps and enter the distance manually.");
       return;
     }
-    const route = mapsResult.rows?.[0]?.elements?.[0];
-    if (mapsResult.status !== "OK" || route?.status !== "OK" ||
-      typeof route.distance?.value !== "number") {
+    const distanceMeters = mapsResult.routes?.[0]?.distanceMeters;
+    if (typeof distanceMeters !== "number" || !Number.isFinite(distanceMeters) ||
+      distanceMeters <= 0) {
       sendError(response, 422, "Google Maps could not find a drivable route to that location. Check the address or enter the distance manually.");
       return;
     }
+    const distanceKm = Math.round(distanceMeters / 10) / 100;
     jsonResponse(response, 200, {
-      distanceKm: Math.round(route.distance.value / 10) / 100,
-      distanceText: route.distance.text,
+      distanceKm,
+      distanceText: `${distanceKm.toFixed(2)} km`,
       destination,
     });
     return;
