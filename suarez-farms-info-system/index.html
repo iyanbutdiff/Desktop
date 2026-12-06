@@ -72,6 +72,15 @@
             <a href="https://web.facebook.com/SuarezFarms" target="_blank" rel="noreferrer">See the latest on Facebook →</a>
           </div>
           </div>
+          <section id="landing-announcements" class="landing-announcements" aria-labelledby="landing-announcements-title" hidden>
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">From the shop</p>
+                <h3 id="landing-announcements-title">Announcements</h3>
+              </div>
+            </div>
+            <div id="landing-announcement-list" class="announcement-list"></div>
+          </section>
           <section id="about" class="panel about-panel overview-about">
             <div class="section-heading narrow">
               <h3>About Suarez Farms</h3>
@@ -117,6 +126,10 @@
                   </div>
                   <div id="cart-items" class="cart-items" aria-live="polite"></div>
                   <div class="cart-drawer-footer">
+                    <div id="cart-order-mode-summary" class="cart-order-mode-summary" hidden>
+                      <span>Order type: <strong id="cart-order-mode-label"></strong></span>
+                      <button id="cart-change-order-mode" class="text-button" type="button">Change</button>
+                    </div>
                     <p class="cart-total"><span>Total</span><strong id="cart-total">₱0.00</strong></p>
                     <button id="checkout-start" class="primary-btn checkout-button" type="button" disabled>Continue to GCash</button>
                     <p class="checkout-help">GCash only. You will need your 13-digit transaction reference.</p>
@@ -165,6 +178,43 @@
               <article class="panel"><span>Total orders</span><strong id="total-orders">0</strong></article>
               <article class="panel"><span>Best-selling item</span><strong id="best-selling-item">—</strong></article>
             </div>
+
+            <section class="panel order-controls-panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Order availability</p>
+                  <h3>Rider availability</h3>
+                </div>
+              </div>
+              <label class="checkbox-label rider-toggle-label">
+                <input id="rider-availability-toggle" type="checkbox" />
+                Delivery orders are available
+              </label>
+              <p id="rider-availability-message" class="notice" role="status" aria-live="polite"></p>
+            </section>
+
+            <section class="panel announcements-admin-panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Store updates</p>
+                  <h3>Announcements</h3>
+                </div>
+              </div>
+              <form id="announcement-form" class="announcement-form">
+                <input id="announcement-id" type="hidden" />
+                <label class="field-label" for="announcement-title">Title</label>
+                <input id="announcement-title" name="title" type="text" maxlength="100" required />
+                <label class="field-label" for="announcement-content">Message</label>
+                <textarea id="announcement-content" name="content" maxlength="1000" rows="4" required></textarea>
+                <label class="checkbox-label"><input id="announcement-active" type="checkbox" checked /> Published on landing page</label>
+                <div class="form-actions">
+                  <button class="primary-btn" type="submit">Save announcement</button>
+                  <button id="cancel-announcement-edit" class="secondary-btn" type="button" hidden>Cancel edit</button>
+                </div>
+                <p id="announcement-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+              <div id="admin-announcement-list" class="admin-announcement-list"></div>
+            </section>
 
             <section class="panel gcash-settings-panel">
               <div class="section-heading">
@@ -410,9 +460,27 @@
 
     <dialog id="payment-dialog" class="auth-dialog payment-dialog" aria-labelledby="payment-title">
       <div class="auth-dialog-content">
-        <button id="payment-close" class="dialog-close" type="button" aria-label="Close GCash checkout">×</button>
+        <button id="payment-close" class="dialog-close" type="button" aria-label="Close checkout">×</button>
         <p class="eyebrow">Secure checkout</p>
-        <h2 id="payment-title">Pay with GCash</h2>
+        <h2 id="payment-title">Review your order</h2>
+        <div class="checkout-order-mode">
+          <span>Order type</span>
+          <strong id="checkout-order-mode">Choose an order type</strong>
+          <button id="change-order-mode" class="text-button" type="button">Change</button>
+        </div>
+        <div id="delivery-fields" class="delivery-fields" hidden>
+          <label class="field-label" for="delivery-address">Delivery address</label>
+          <input id="delivery-address" name="deliveryAddress" type="text" maxlength="240" placeholder="Street, barangay, and town" />
+          <label class="field-label" for="delivery-distance">One-way distance from Suarez Farms (KM)</label>
+          <input id="delivery-distance" name="distanceKm" type="number" min="0.1" max="100" step="0.1" inputmode="decimal" />
+          <p class="upload-help">Enter the Google Maps one-way distance. Round trip is calculated automatically; update this estimate if needed.</p>
+        </div>
+        <div id="checkout-breakdown" class="checkout-breakdown" aria-live="polite"></div>
+        <fieldset class="payment-method-options">
+          <legend class="field-label">Payment method</legend>
+          <label class="checkbox-label"><input type="radio" name="paymentMethod" value="gcash" checked /> GCash</label>
+          <label id="cash-payment-option" class="checkbox-label"><input type="radio" name="paymentMethod" value="cash" /> Cash at the counter</label>
+        </fieldset>
         <div class="payment-instructions">
           <img id="checkout-gcash-qr" class="checkout-gcash-qr" alt="Suarez Farms GCash QR code" hidden />
           <p id="gcash-config-message" class="notice" role="status"></p>
@@ -428,9 +496,9 @@
             <label class="field-label" for="guest-customer-email">Email</label>
             <input id="guest-customer-email" name="customerEmail" type="email" maxlength="254" autocomplete="email" />
           </div>
-          <label class="field-label" for="gcash-reference">13-digit GCash reference number</label>
+          <label id="gcash-reference-label" class="field-label" for="gcash-reference">13-digit GCash reference number</label>
           <input id="gcash-reference" name="gcashReference" type="text" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autocomplete="off" required />
-          <label class="field-label" for="receipt-upload">Payment receipt screenshot (optional)</label>
+          <label id="receipt-upload-label" class="field-label" for="receipt-upload">Payment receipt screenshot (optional)</label>
           <input id="receipt-upload" name="receiptImage" type="file" accept="image/jpeg,image/png,image/webp" />
           <img id="receipt-preview" class="receipt-preview" alt="Payment receipt preview" hidden />
           <p class="upload-help">JPG, PNG or WebP · up to 5 MB.</p>
@@ -438,6 +506,20 @@
           <p id="checkout-message" class="notice" role="alert" aria-live="polite"></p>
           <button class="primary-btn checkout-button" type="submit">Submit GCash payment</button>
         </form>
+      </div>
+    </dialog>
+
+    <dialog id="order-mode-dialog" class="auth-dialog order-mode-dialog" aria-labelledby="order-mode-title">
+      <div class="auth-dialog-content">
+        <p class="eyebrow">Before you order</p>
+        <h2 id="order-mode-title">How would you like to enjoy Suarez Farms?</h2>
+        <p class="muted-copy">Choose an order type. You can change it any time before checkout.</p>
+        <div class="order-mode-options">
+          <button class="order-mode-option" type="button" data-order-mode="dine_in"><strong>Dine in</strong><span>Enjoy your order at the café</span></button>
+          <button class="order-mode-option" type="button" data-order-mode="takeout"><strong>Take out</strong><span>Includes utensils and meal-box packaging</span></button>
+          <button id="delivery-mode-option" class="order-mode-option" type="button" data-order-mode="delivery"><strong>Delivery</strong><span>GCash payment · distance-based fee</span></button>
+        </div>
+        <p id="delivery-unavailable-message" class="notice" role="status" aria-live="polite" hidden>Delivery is currently unavailable because no rider is available.</p>
       </div>
     </dialog>
 

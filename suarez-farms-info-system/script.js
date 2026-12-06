@@ -7,6 +7,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const digitalReceipt = document.getElementById("digital-receipt");
   const productDialog = document.getElementById("product-dialog");
   const paymentDialog = document.getElementById("payment-dialog");
+  const orderModeDialog = document.getElementById("order-mode-dialog");
   const authForm = document.getElementById("auth-form");
   const authMessage = document.getElementById("auth-message");
   const accountButton = document.getElementById("account-button");
@@ -27,6 +28,14 @@ document.addEventListener("DOMContentLoaded", () => {
   const checkoutButton = checkoutForm.querySelector(".checkout-button");
   const checkoutHelp = document.getElementById("checkout-help");
   const checkoutMessage = document.getElementById("checkout-message");
+  const checkoutBreakdown = document.getElementById("checkout-breakdown");
+  const deliveryFields = document.getElementById("delivery-fields");
+  const deliveryDistance = document.getElementById("delivery-distance");
+  const deliveryAddress = document.getElementById("delivery-address");
+  const riderAvailabilityToggle = document.getElementById("rider-availability-toggle");
+  const announcementForm = document.getElementById("announcement-form");
+  const adminAnnouncementList = document.getElementById("admin-announcement-list");
+  const landingAnnouncementList = document.getElementById("landing-announcement-list");
   const guestCustomerFields = document.getElementById("guest-customer-fields");
   const receiptUpload = document.getElementById("receipt-upload");
   const receiptPreview = document.getElementById("receipt-preview");
@@ -78,6 +87,13 @@ document.addEventListener("DOMContentLoaded", () => {
     "Kimchi Series",
     "Appetizers",
   ];
+  const beverageCategories = new Set([
+    "Coffee",
+    "Frappe",
+    "Milk Drinks",
+    "Matcha & Tea",
+    "Soda & Juices",
+  ]);
   let authRole = "customer";
   let isRegistering = false;
   let existingPhotoUrl = null;
@@ -86,6 +102,12 @@ document.addEventListener("DOMContentLoaded", () => {
   let gcashQrPreviewUrl = null;
   let currentProduct = null;
   let currentPaymentConfig = null;
+  let selectedOrderMode = ["dine_in", "takeout", "delivery"].includes(sessionStorage.getItem("orderMode"))
+    ? sessionStorage.getItem("orderMode")
+    : null;
+  let deliveryEnabled = true;
+  let adminAnnouncements = [];
+  let currentAnnouncementId = null;
   let customerOrdersCache = [];
   let lastGuestOrder = null;
   let addons = [];
@@ -180,6 +202,146 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
     window.scrollTo(0, 0);
+    if (page !== "orders" && orderModeDialog.open) orderModeDialog.close();
+    if (page === "orders" && currentUser?.role !== "admin") {
+      showOrderModeDialog().catch((error) => showStoreMessage(error.message, true));
+    }
+  }
+
+  const orderModeLabels = {
+    dine_in: "Dine in",
+    takeout: "Take out",
+    delivery: "Delivery",
+  };
+  const paymentStatusLabels = {
+    pending: "Pending verification",
+    pending_at_counter: "Due at counter",
+    paid: "Paid",
+    rejected: "Rejected",
+  };
+
+  async function refreshStorefrontConfig() {
+    currentPaymentConfig = await api("/api/storefront-config");
+    deliveryEnabled = currentPaymentConfig.deliveryEnabled !== false;
+    return currentPaymentConfig;
+  }
+
+  async function showOrderModeDialog() {
+    await refreshStorefrontConfig();
+    if (!deliveryEnabled && selectedOrderMode === "delivery") {
+      selectedOrderMode = null;
+      sessionStorage.removeItem("orderMode");
+      renderCart();
+    }
+    const deliveryOption = document.getElementById("delivery-mode-option");
+    deliveryOption.disabled = !deliveryEnabled;
+    deliveryOption.setAttribute("aria-disabled", String(!deliveryEnabled));
+    document.getElementById("delivery-unavailable-message").hidden = deliveryEnabled;
+    orderModeDialog.querySelectorAll("[data-order-mode]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.orderMode === selectedOrderMode));
+    });
+    if (!orderModeDialog.open) orderModeDialog.showModal();
+  }
+
+  function chooseOrderMode(mode) {
+    if (!orderModeLabels[mode]) return;
+    if (mode === "delivery" && !deliveryEnabled) {
+      document.getElementById("delivery-unavailable-message").hidden = false;
+      return;
+    }
+    selectedOrderMode = mode;
+    sessionStorage.setItem("orderMode", mode);
+    if (mode === "delivery") {
+      document.querySelector('input[name="paymentMethod"][value="gcash"]').checked = true;
+    }
+    orderModeDialog.close();
+    renderCart();
+  }
+
+  function currentDeliveryRate() {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Manila",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date());
+    const hour = Number(parts.find((part) => part.type === "hour")?.value);
+    const minute = Number(parts.find((part) => part.type === "minute")?.value);
+    const time = hour * 60 + minute;
+    if (time >= 9 * 60 && time <= 17 * 60) return 26;
+    if (time >= 17 * 60 + 1 && time <= 21 * 60) return 32;
+    return null;
+  }
+
+  function deliveryDetailsValid() {
+    const distance = Number(deliveryDistance.value);
+    return deliveryAddress.value.trim().length > 0 &&
+      Number.isFinite(distance) && distance >= 0.1 && distance <= 100;
+  }
+
+  function cartItemsTotalCents() {
+    return [...cart.values()].reduce((sum, entry) => {
+      const item = menu.find((candidate) => candidate.id === entry.id);
+      if (!item) return sum;
+      const addonCents = (entry.options.addons || []).reduce((addonSum, id) =>
+        addonSum + Math.round((addons.find((addon) => addon.id === id)?.price || 0) * 100), 0);
+      return sum + (Math.round(item.price * 100) + addonCents) * entry.quantity;
+    }, 0);
+  }
+
+  function orderModeCharges() {
+    const mealBoxCount = [...cart.values()].reduce((sum, entry) => {
+      const item = menu.find((candidate) => candidate.id === entry.id);
+      return sum + (item && !beverageCategories.has(item.category) ? entry.quantity : 0);
+    }, 0);
+    if (selectedOrderMode === "takeout") {
+      return {
+        utensils: 500,
+        mealBoxCount,
+        boxes: mealBoxCount * 1000,
+        paperBag: mealBoxCount >= 3,
+      };
+    }
+    if (selectedOrderMode === "delivery") {
+      const distance = Number(deliveryDistance.value);
+      const rate = currentDeliveryRate();
+      return {
+        oneWayKm: distance,
+        roundTripKm: Number.isFinite(distance) ? Math.round(distance * 200) / 100 : 0,
+        rate,
+        fee: Number.isFinite(distance) && distance > 0 && rate
+          ? Math.round(distance * 2 * rate * 100)
+          : 0,
+      };
+    }
+    return {};
+  }
+
+  function renderCheckoutBreakdown() {
+    const itemsCents = cartItemsTotalCents();
+    const charges = orderModeCharges();
+    const chargeLines = [];
+    if (selectedOrderMode === "takeout") {
+      chargeLines.push(`<p><span>Utensils</span><strong>${money(charges.utensils / 100)}</strong></p>`);
+      chargeLines.push(`<p><span>Meal boxes × ${charges.mealBoxCount}</span><strong>${money(charges.boxes / 100)}</strong></p>`);
+      if (charges.paperBag) chargeLines.push(`<p class="packaging-note"><span>Packaging</span><strong>Paper bag included</strong></p>`);
+    } else if (selectedOrderMode === "delivery") {
+      if (charges.rate) {
+        chargeLines.push(`<p><span>Delivery distance</span><strong>${charges.roundTripKm.toFixed(1)} KM round trip × ₱${charges.rate}/KM</strong></p>`);
+        chargeLines.push(`<p><span>Delivery fee</span><strong>${money(charges.fee / 100)}</strong></p>`);
+      } else {
+        chargeLines.push(`<p class="packaging-note"><span>Delivery fee</span><strong>Available 9:00 AM–9:00 PM</strong></p>`);
+      }
+    }
+    const extrasCents = selectedOrderMode === "takeout"
+      ? charges.utensils + charges.boxes
+      : selectedOrderMode === "delivery" ? charges.fee : 0;
+    const total = money((itemsCents + extrasCents) / 100);
+    const content = `<p><span>Items</span><strong>${money(itemsCents / 100)}</strong></p>${chargeLines.join("")}<p class="checkout-breakdown-total"><span>Total</span><strong>${total}</strong></p>`;
+    checkoutBreakdown.innerHTML = content;
+    const paymentAmount = document.getElementById("payment-amount");
+    if (paymentAmount) paymentAmount.textContent = total;
+    return { itemsCents, extrasCents, rate: charges.rate };
   }
 
   function updateAccountDisplay() {
@@ -201,6 +363,7 @@ document.addEventListener("DOMContentLoaded", () => {
     logoutButton.hidden = false;
     logoutButton.textContent = `Sign out (${currentUser.name})`;
     const isAdmin = currentUser.role === "admin";
+    if (isAdmin && orderModeDialog.open) orderModeDialog.close();
     adminDashboard.hidden = !isAdmin;
     customerStorefront.hidden = isAdmin;
     accountOrderHistory.hidden = isAdmin;
@@ -351,24 +514,31 @@ document.addEventListener("DOMContentLoaded", () => {
         `;
       }).join("");
     }
-    const totalInCents = entries.reduce((sum, entry) => {
-      const item = menu.find((candidate) => candidate.id === entry.id);
-      if (!item) return sum;
-      const addonCents = (entry.options.addons || []).reduce((addonSum, id) =>
-        addonSum + Math.round((addons.find((addon) => addon.id === id)?.price || 0) * 100), 0);
-      return sum + (Math.round(item.price * 100) + addonCents) * entry.quantity;
-    }, 0);
+    const itemsTotal = cartItemsTotalCents();
+    const charges = orderModeCharges();
+    const extraTotal = selectedOrderMode === "takeout"
+      ? charges.utensils + charges.boxes
+      : selectedOrderMode === "delivery" ? charges.fee : 0;
+    const totalInCents = itemsTotal + extraTotal;
     const totalItems = entries.reduce((sum, entry) => sum + entry.quantity, 0);
     cartCount.textContent = `${totalItems} ${totalItems === 1 ? "item" : "items"}`;
     cartTotal.textContent = money(totalInCents / 100);
-    checkoutStart.disabled = entries.length === 0;
-    checkoutButton.disabled = entries.length === 0 || placingOrder;
+    checkoutStart.disabled = entries.length === 0 || !selectedOrderMode;
+    checkoutStart.textContent = selectedOrderMode
+      ? `Checkout · ${orderModeLabels[selectedOrderMode]}`
+      : "Choose order type";
+    checkoutButton.disabled = entries.length === 0 || placingOrder || !selectedOrderMode ||
+      (selectedPaymentMethod() === "gcash" && !currentPaymentConfig?.configured) ||
+      (selectedOrderMode === "delivery" && !currentDeliveryRate());
     const drawerCheckout = document.querySelector(".cart-drawer-footer .checkout-help");
-    if (drawerCheckout) drawerCheckout.textContent = currentPaymentConfig?.configured
-      ? "GCash only. Enter the 13-digit reference after sending payment."
-      : "GCash details are being configured by the shop.";
-    const paymentAmount = document.getElementById("payment-amount");
-    if (paymentAmount) paymentAmount.textContent = money(totalInCents / 100);
+    if (drawerCheckout) drawerCheckout.textContent = selectedOrderMode === "delivery"
+      ? "Delivery requires GCash. Enter your one-way distance at checkout."
+      : "Choose GCash or cash at the counter during checkout.";
+    const modeSummary = document.getElementById("cart-order-mode-summary");
+    modeSummary.hidden = !selectedOrderMode;
+    document.getElementById("cart-order-mode-label").textContent =
+      selectedOrderMode ? orderModeLabels[selectedOrderMode] : "";
+    renderCheckoutBreakdown();
     updateMenuCartBadges();
   }
 
@@ -500,7 +670,13 @@ document.addEventListener("DOMContentLoaded", () => {
       ].filter(Boolean).join(" · ");
       return `<li>${escapeHtml(item.name)} × ${item.quantity} — ${money(item.unitPrice * item.quantity)}${choices ? `<span class="order-item-description">${escapeHtml(choices)}</span>` : ""}</li>`;
     }).join("");
-    const reference = escapeHtml(order.gcashReference || "Not provided");
+    const reference = escapeHtml(order.gcashReference || "Not required");
+    const modeLabel = orderModeLabels[order.orderMode] || "Dine in";
+    const chargeLines = order.packaging
+      ? `<span>Utensils: ${money(order.packaging.utensilsFee)} · Meal boxes (${order.packaging.mealBoxCount}): ${money(order.packaging.mealBoxFee)}${order.packaging.paperBag ? " · Paper bag included" : ""}</span>`
+      : order.orderMode === "delivery"
+        ? `<span>Delivery: ${Number(order.distanceKm).toFixed(1)} KM one way · ${money(order.deliveryFee)}${order.deliveryAddress ? ` · ${escapeHtml(order.deliveryAddress)}` : ""}</span>`
+        : "";
     const statusLabels = {
       pending_verification: "Pending Verification",
       received: "Received",
@@ -522,8 +698,8 @@ document.addEventListener("DOMContentLoaded", () => {
       return `<tr>
         <td><strong>#${escapeHtml(order.id)}</strong><span>${escapeHtml(order.customerName)} · ${escapeHtml(order.customerEmail)}</span><span>${escapeHtml(formatDate(order.createdAt))}</span></td>
         <td><ul>${lines}</ul></td>
-        <td>${money(order.total)}</td>
-        <td>${reference}<span class="payment-detail">${escapeHtml(order.paymentStatus)}</span>
+        <td>${money(order.total)}<span>${escapeHtml(modeLabel)}</span>${chargeLines}</td>
+        <td>${escapeHtml(order.paymentMethod === "gcash" ? "GCash" : "Cash at counter")}<span>${reference}</span><span class="payment-detail">${escapeHtml(paymentStatusLabels[order.paymentStatus] || order.paymentStatus)}</span>
           ${order.receiptAvailable ? `<a href="/api/admin/orders/${encodeURIComponent(order.id)}/receipt" target="_blank" rel="noreferrer"><img class="admin-receipt-preview" src="/api/admin/orders/${encodeURIComponent(order.id)}/receipt" alt="Payment receipt for order ${escapeHtml(order.id)}" loading="lazy" /></a>` : ""}
         </td>
         <td><span class="order-badge">${escapeHtml(statusLabels[order.status] || order.status)}</span><div class="order-actions">${action}</div></td>
@@ -532,12 +708,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
     return `<article class="order-card">
       <div class="order-card-heading">
-        <div><strong>Order #${escapeHtml(order.id)}</strong><span>${escapeHtml(formatDate(order.createdAt))}</span></div>
+        <div><strong>Order #${escapeHtml(order.id)}</strong><span>${escapeHtml(formatDate(order.createdAt))}</span><span>${escapeHtml(modeLabel)} · ${escapeHtml(order.paymentMethod === "gcash" ? "GCash" : "Cash at counter")}</span></div>
         <span class="order-badge">${escapeHtml(statusLabels[order.status] || order.status)}</span>
       </div>
       <ul>${lines}</ul>
+      ${chargeLines ? `<div class="order-charge-lines">${chargeLines}</div>` : ""}
       <p class="order-total"><span>Total</span><strong>${money(order.total)}</strong></p>
-      <p class="payment-detail"><strong>GCash:</strong> ${escapeHtml(order.paymentStatus)} · Reference: ${reference}</p>
+      <p class="payment-detail"><strong>Payment:</strong> ${escapeHtml(paymentStatusLabels[order.paymentStatus] || order.paymentStatus)}${order.paymentMethod === "gcash" ? ` · GCash reference: ${reference}` : ""}</p>
       <button class="secondary-btn print-order-receipt" type="button" data-order-id="${escapeHtml(order.id)}">Print receipt</button>
       <button class="secondary-btn order-again" type="button" data-order-id="${escapeHtml(order.id)}">Order Again</button>
     </article>`;
@@ -545,6 +722,36 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderGuestOrder(order) {
     guestOrderResult.innerHTML = renderOrder(order, false);
+  }
+
+  function renderLandingAnnouncements(announcements) {
+    const active = announcements.filter((announcement) => announcement.active);
+    document.getElementById("landing-announcements").hidden = active.length === 0;
+    landingAnnouncementList.innerHTML = active.map((announcement) => `
+      <article class="announcement-card">
+        <p class="eyebrow">Suarez Farms update</p>
+        <h4>${escapeHtml(announcement.title)}</h4>
+        <p>${escapeHtml(announcement.content).replace(/\n/g, "<br>")}</p>
+      </article>
+    `).join("");
+  }
+
+  function renderAdminAnnouncements() {
+    adminAnnouncementList.innerHTML = adminAnnouncements.length
+      ? adminAnnouncements.map((announcement) => `
+        <article class="admin-announcement-row">
+          <div>
+            <strong>${escapeHtml(announcement.title)}</strong>
+            <span class="order-badge">${announcement.active ? "Published" : "Draft"}</span>
+            <p>${escapeHtml(announcement.content)}</p>
+          </div>
+          <div class="order-actions">
+            <button class="secondary-btn edit-announcement" type="button" data-announcement-id="${escapeHtml(announcement.id)}">Edit</button>
+            <button class="secondary-btn delete-announcement" type="button" data-announcement-id="${escapeHtml(announcement.id)}">Delete</button>
+          </div>
+        </article>
+      `).join("")
+      : `<p class="empty-state">No announcements yet.</p>`;
   }
 
   async function loadMenu() {
@@ -602,12 +809,14 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function loadAdminData() {
-    const [menuResult, orderResult, categoryResult, dashboard, paymentConfig] = await Promise.all([
+    const [menuResult, orderResult, categoryResult, dashboard, paymentConfig, orderSettings, announcements] = await Promise.all([
       api("/api/admin/menu"),
       fetchAdminOrders(),
       api("/api/admin/categories"),
       api("/api/admin/dashboard"),
       api("/api/admin/settings/gcash"),
+      api("/api/admin/settings/order"),
+      api("/api/admin/announcements"),
     ]);
     adminCategories = categoryResult.categories;
     renderAdminCategories(menuCategorySelect.value);
@@ -622,6 +831,10 @@ document.addEventListener("DOMContentLoaded", () => {
       ? `${dashboard.bestSellingItem.name} (${dashboard.bestSellingItem.quantity})`
       : "—";
     currentPaymentConfig = paymentConfig;
+    deliveryEnabled = orderSettings.deliveryEnabled;
+    riderAvailabilityToggle.checked = deliveryEnabled;
+    adminAnnouncements = announcements.announcements;
+    renderAdminAnnouncements();
     document.getElementById("gcash-merchant-name").value = paymentConfig.merchantName || "";
     document.getElementById("gcash-merchant-number").value = paymentConfig.merchantNumber || "";
     gcashQrPreview.src = paymentConfig.qrImageUrl || "";
@@ -679,11 +892,19 @@ document.addEventListener("DOMContentLoaded", () => {
     const rows = order.items.map((item) =>
       `<li><span>${escapeHtml(item.name)} × ${item.quantity}</span><strong>${money(item.unitPrice * item.quantity)}</strong></li>`,
     ).join("");
+    const additionalCharges = order.packaging
+      ? `<li><span>Utensils</span><strong>${money(order.packaging.utensilsFee)}</strong></li>
+         <li><span>Meal boxes × ${order.packaging.mealBoxCount}</span><strong>${money(order.packaging.mealBoxFee)}</strong></li>
+         ${order.packaging.paperBag ? `<li><span>Packaging</span><strong>Paper bag included</strong></li>` : ""}`
+      : order.orderMode === "delivery"
+        ? `<li><span>Delivery fee (${Number(order.distanceKm).toFixed(1)} KM one way)</span><strong>${money(order.deliveryFee)}</strong></li>`
+        : "";
     printWindow.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Receipt ${escapeHtml(order.id)}</title>
       <style>body{font:16px Arial,sans-serif;max-width:560px;margin:36px auto;padding:20px;color:#222}h1{font-size:24px}p{display:flex;justify-content:space-between;gap:14px}ul{padding:14px 0;border-top:1px solid #ccc;border-bottom:1px solid #ccc;list-style:none}li{display:flex;justify-content:space-between;gap:14px;margin:10px 0}.total{font-size:20px;font-weight:bold}</style>
       </head><body><h1>Suarez Farms</h1><p><span>Order ID</span><strong>#${escapeHtml(order.id)}</strong></p>
-      <p><span>GCash Reference</span><strong>${escapeHtml(order.gcashReference || "")}</strong></p>
-      <p><span>Status</span><strong>${escapeHtml(order.status)}</strong></p><ul>${rows}</ul>
+      <p><span>Order type</span><strong>${escapeHtml(orderModeLabels[order.orderMode] || "Dine in")}</strong></p>
+      <p><span>Payment</span><strong>${escapeHtml(order.paymentMethod === "gcash" ? `GCash · ${order.gcashReference || ""}` : "Cash at counter")}</strong></p>
+      <p><span>Status</span><strong>${escapeHtml(order.status)}</strong></p><ul>${rows}${additionalCharges}</ul>
       <p class="total"><span>Total</span><span>${money(order.total)}</span></p><script>window.onload=()=>window.print();</script></body></html>`);
     printWindow.document.close();
   }
@@ -850,8 +1071,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
   checkoutStart.addEventListener("click", async () => {
     checkoutMessage.textContent = "";
+    if (!selectedOrderMode) {
+      await showOrderModeDialog();
+      return;
+    }
     try {
-      currentPaymentConfig = await api("/api/storefront-config");
+      currentPaymentConfig = await refreshStorefrontConfig();
+      if (selectedOrderMode === "delivery" && !deliveryEnabled) {
+        selectedOrderMode = null;
+        sessionStorage.removeItem("orderMode");
+        await showOrderModeDialog();
+        return;
+      }
       document.getElementById("gcash-merchant-display").textContent = currentPaymentConfig.merchantName;
       document.getElementById("gcash-number-display").textContent = currentPaymentConfig.merchantNumber || "Not configured";
       const qr = document.getElementById("checkout-gcash-qr");
@@ -859,8 +1090,18 @@ document.addEventListener("DOMContentLoaded", () => {
       qr.hidden = !currentPaymentConfig.qrImageUrl;
       document.getElementById("gcash-config-message").textContent = currentPaymentConfig.configured
         ? "Scan the shop's QR code or pay to the number above, then enter your GCash reference."
-        : "The shop has not configured its GCash number and QR code yet. Please check back later.";
-      checkoutButton.disabled = !currentPaymentConfig.configured || cart.size === 0;
+        : "GCash is not configured. You can still choose cash for dine-in or takeout.";
+      document.getElementById("checkout-order-mode").textContent = orderModeLabels[selectedOrderMode];
+      deliveryFields.hidden = selectedOrderMode !== "delivery";
+      document.getElementById("cash-payment-option").hidden = selectedOrderMode === "delivery";
+      if (selectedOrderMode === "delivery") {
+        document.querySelector('input[name="paymentMethod"][value="gcash"]').checked = true;
+      }
+      updatePaymentMethodUI();
+      renderCheckoutBreakdown();
+      checkoutButton.disabled = cart.size === 0 ||
+        (selectedPaymentMethod() === "gcash" && !currentPaymentConfig.configured) ||
+        (selectedOrderMode === "delivery" && !currentDeliveryRate());
       renderCart();
       setCartDrawer(false);
       paymentDialog.showModal();
@@ -869,6 +1110,57 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   document.getElementById("payment-close").addEventListener("click", () => paymentDialog.close());
+  document.getElementById("change-order-mode").addEventListener("click", async () => {
+    paymentDialog.close();
+    try {
+      await showOrderModeDialog();
+    } catch (error) {
+      showStoreMessage(error.message, true);
+    }
+  });
+  document.getElementById("cart-change-order-mode").addEventListener("click", () => {
+    showOrderModeDialog().catch((error) => showStoreMessage(error.message, true));
+  });
+  orderModeDialog.querySelectorAll("[data-order-mode]").forEach((button) => {
+    button.addEventListener("click", () => chooseOrderMode(button.dataset.orderMode));
+  });
+  function selectedPaymentMethod() {
+    return document.querySelector('input[name="paymentMethod"]:checked')?.value || "gcash";
+  }
+  function updatePaymentMethodUI() {
+    const isGcash = selectedPaymentMethod() === "gcash";
+    document.querySelector(".payment-instructions").hidden = !isGcash;
+    document.getElementById("gcash-reference-label").hidden = !isGcash;
+    document.getElementById("gcash-reference").hidden = !isGcash;
+    document.getElementById("gcash-reference").required = isGcash;
+    document.getElementById("receipt-upload-label").hidden = !isGcash;
+    receiptUpload.hidden = !isGcash;
+    document.getElementById("receipt-preview").hidden = !isGcash || !receiptPreview.src;
+    checkoutButton.textContent = isGcash ? "Submit GCash payment" : "Place cash order";
+    checkoutHelp.textContent = isGcash
+      ? "Your order will be saved as Pending Verification until the shop confirms payment."
+      : "Pay in cash at the counter when you receive your order.";
+    const canSubmit = cart.size > 0 && selectedOrderMode &&
+      (!isGcash || currentPaymentConfig?.configured) &&
+      (selectedOrderMode !== "delivery" ||
+        (Boolean(currentDeliveryRate()) && deliveryDetailsValid()));
+    checkoutButton.disabled = !canSubmit || placingOrder;
+  }
+  document.querySelectorAll('input[name="paymentMethod"]').forEach((input) => {
+    input.addEventListener("change", () => {
+      updatePaymentMethodUI();
+      renderCheckoutBreakdown();
+    });
+  });
+  deliveryDistance.addEventListener("input", () => {
+    renderCart();
+    renderCheckoutBreakdown();
+    updatePaymentMethodUI();
+  });
+  deliveryAddress.addEventListener("input", () => {
+    checkoutMessage.textContent = "";
+    updatePaymentMethodUI();
+  });
   receiptUpload.addEventListener("change", () => {
     if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
     receiptPreviewUrl = null;
@@ -896,12 +1188,31 @@ document.addEventListener("DOMContentLoaded", () => {
       checkoutMessage.textContent = "Sign out of the admin account before placing a customer order.";
       return;
     }
-    if (!currentPaymentConfig?.configured) {
+    const paymentMethod = selectedPaymentMethod();
+    if (!selectedOrderMode) {
+      checkoutMessage.textContent = "Choose an order type before placing your order.";
+      return;
+    }
+    if (selectedOrderMode === "delivery" && !deliveryEnabled) {
+      checkoutMessage.textContent = "Delivery is currently unavailable because no rider is available.";
+      return;
+    }
+    if (selectedOrderMode === "delivery" && !currentDeliveryRate()) {
+      checkoutMessage.textContent = "Delivery orders are available from 9:00 AM to 9:00 PM.";
+      return;
+    }
+    if (paymentMethod === "gcash" && !currentPaymentConfig?.configured) {
       checkoutMessage.textContent = "GCash details are not configured. Please contact the shop.";
       return;
     }
+    if (selectedOrderMode === "delivery" &&
+      (!deliveryAddress.value.trim() || !Number.isFinite(Number(deliveryDistance.value)) ||
+        Number(deliveryDistance.value) < 0.1 || Number(deliveryDistance.value) > 100)) {
+      checkoutMessage.textContent = "Enter a delivery address and a one-way distance from 0.1 to 100 KM.";
+      return;
+    }
 
-    const receiptFile = receiptUpload.files[0];
+    const receiptFile = paymentMethod === "gcash" ? receiptUpload.files[0] : null;
     if (receiptFile && receiptFile.size > 5 * 1024 * 1024) {
       checkoutMessage.textContent = "Receipt images must be no larger than 5 MB.";
       return;
@@ -909,16 +1220,23 @@ document.addEventListener("DOMContentLoaded", () => {
     const items = [...cart.values()].map(({ id, quantity, options }) => ({ id, quantity, options }));
     const payload = {
       items,
-      paymentMethod: "gcash",
-      gcashReference: document.getElementById("gcash-reference").value.trim(),
+      orderMode: selectedOrderMode,
+      paymentMethod,
     };
+    if (paymentMethod === "gcash") {
+      payload.gcashReference = document.getElementById("gcash-reference").value.trim();
+    }
+    if (selectedOrderMode === "delivery") {
+      payload.deliveryAddress = deliveryAddress.value.trim();
+      payload.distanceKm = Number(deliveryDistance.value);
+    }
     if (!currentUser) {
       payload.customerName = document.getElementById("guest-customer-name").value.trim();
       payload.customerEmail = document.getElementById("guest-customer-email").value.trim();
     }
     placingOrder = true;
     checkoutButton.disabled = true;
-    checkoutButton.textContent = "Submitting payment...";
+    checkoutButton.textContent = paymentMethod === "gcash" ? "Submitting payment..." : "Placing order...";
     try {
       if (receiptFile) payload.receiptImage = await uploadImageFile(receiptFile, "receipt");
       const result = await api("/api/orders", {
@@ -933,18 +1251,23 @@ document.addEventListener("DOMContentLoaded", () => {
       receiptPreview.removeAttribute("src");
       renderCart();
       paymentDialog.close();
-      const statusText = "Pending Verification";
+      const statusText = paymentMethod === "gcash" ? "Pending Verification" : "Pay at counter";
       const receiptItems = result.order.items.map((item) =>
         `<li>${escapeHtml(item.name)} × ${item.quantity} <span>${money(item.unitPrice * item.quantity)}</span></li>`,
       ).join("");
       digitalReceipt.innerHTML = `
         <p><span>Order ID</span><strong>#${escapeHtml(result.order.id)}</strong></p>
-        <p><span>GCash reference</span><strong>${escapeHtml(result.order.gcashReference)}</strong></p>
+        <p><span>Order type</span><strong>${escapeHtml(orderModeLabels[result.order.orderMode])}</strong></p>
+        ${paymentMethod === "gcash" ? `<p><span>GCash reference</span><strong>${escapeHtml(result.order.gcashReference)}</strong></p>` : ""}
         <p><span>Status</span><strong>${statusText}</strong></p>
         <ul>${receiptItems}</ul>
-        <p class="order-total"><span>Total paid</span><strong>${money(result.order.total)}</strong></p>
+        ${result.order.packaging ? `<p><span>Utensils</span><strong>${money(result.order.packaging.utensilsFee)}</strong></p><p><span>Meal boxes × ${result.order.packaging.mealBoxCount}</span><strong>${money(result.order.packaging.mealBoxFee)}</strong></p>${result.order.packaging.paperBag ? "<p><span>Packaging</span><strong>Paper bag included</strong></p>" : ""}` : ""}
+        ${result.order.orderMode === "delivery" ? `<p><span>Delivery fee</span><strong>${money(result.order.deliveryFee)}</strong></p>` : ""}
+        <p class="order-total"><span>${paymentMethod === "gcash" ? "Total paid" : "Total due"}</span><strong>${money(result.order.total)}</strong></p>
       `;
-      orderConfirmationMessage.textContent = "Thank you. Your order is saved and the shop will verify your GCash payment.";
+      orderConfirmationMessage.textContent = paymentMethod === "gcash"
+        ? "Thank you. Your order is saved and the shop will verify your GCash payment."
+        : "Thank you. Your order is saved. Please pay in cash at the counter.";
       orderConfirmationDialog.showModal();
       if (currentUser?.role === "customer") loadCustomerOrders().catch((error) =>
         showStoreMessage(`Order #${result.order.id} was placed, but order history could not be refreshed: ${error.message}`, true));
@@ -952,8 +1275,8 @@ document.addEventListener("DOMContentLoaded", () => {
       checkoutMessage.textContent = error.message;
     } finally {
       placingOrder = false;
-      checkoutButton.textContent = "Submit GCash payment";
-      checkoutButton.disabled = cart.size === 0 || !currentPaymentConfig?.configured;
+      checkoutButton.textContent = selectedPaymentMethod() === "gcash" ? "Submit GCash payment" : "Place cash order";
+      updatePaymentMethodUI();
     }
   }
 
@@ -1192,15 +1515,114 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  riderAvailabilityToggle.addEventListener("change", async () => {
+    const requestedAvailability = riderAvailabilityToggle.checked;
+    const message = document.getElementById("rider-availability-message");
+    try {
+      const result = await api("/api/admin/settings/order", {
+        method: "PUT",
+        body: JSON.stringify({ deliveryEnabled: requestedAvailability }),
+      });
+      deliveryEnabled = result.deliveryEnabled;
+      message.classList.remove("error-message");
+      message.textContent = deliveryEnabled
+        ? "Delivery is now available to customers."
+        : "Delivery is now unavailable to customers.";
+      if (!deliveryEnabled && selectedOrderMode === "delivery") {
+        selectedOrderMode = null;
+        sessionStorage.removeItem("orderMode");
+      }
+    } catch (error) {
+      riderAvailabilityToggle.checked = !requestedAvailability;
+      message.textContent = error.message;
+      message.classList.add("error-message");
+    }
+  });
+
+  announcementForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const message = document.getElementById("announcement-message");
+    const payload = {
+      title: document.getElementById("announcement-title").value.trim(),
+      content: document.getElementById("announcement-content").value.trim(),
+      active: document.getElementById("announcement-active").checked,
+    };
+    try {
+      await api(currentAnnouncementId
+        ? `/api/admin/announcements/${currentAnnouncementId}`
+        : "/api/admin/announcements", {
+        method: currentAnnouncementId ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+      });
+      announcementForm.reset();
+      currentAnnouncementId = null;
+      document.getElementById("announcement-active").checked = true;
+      document.getElementById("cancel-announcement-edit").hidden = true;
+      message.classList.remove("error-message");
+      message.textContent = "Announcement saved.";
+      const result = await api("/api/admin/announcements");
+      adminAnnouncements = result.announcements;
+      renderAdminAnnouncements();
+      loadLandingAnnouncements().catch((error) => showStoreMessage(error.message, true));
+    } catch (error) {
+      message.textContent = error.message;
+      message.classList.add("error-message");
+    }
+  });
+
+  document.getElementById("cancel-announcement-edit").addEventListener("click", () => {
+    announcementForm.reset();
+    currentAnnouncementId = null;
+    document.getElementById("announcement-active").checked = true;
+    document.getElementById("cancel-announcement-edit").hidden = true;
+    document.getElementById("announcement-message").textContent = "";
+  });
+
+  adminAnnouncementList.addEventListener("click", async (event) => {
+    const editButton = event.target.closest(".edit-announcement");
+    const deleteButton = event.target.closest(".delete-announcement");
+    if (!editButton && !deleteButton) return;
+    const announcement = adminAnnouncements.find((entry) =>
+      entry.id === (editButton || deleteButton).dataset.announcementId,
+    );
+    if (!announcement) return;
+    if (editButton) {
+      currentAnnouncementId = announcement.id;
+      document.getElementById("announcement-title").value = announcement.title;
+      document.getElementById("announcement-content").value = announcement.content;
+      document.getElementById("announcement-active").checked = announcement.active;
+      document.getElementById("cancel-announcement-edit").hidden = false;
+      document.getElementById("announcement-title").focus();
+      return;
+    }
+    if (!window.confirm(`Delete "${announcement.title}"?`)) return;
+    try {
+      await api(`/api/admin/announcements/${announcement.id}`, { method: "DELETE" });
+      adminAnnouncements = adminAnnouncements.filter((entry) => entry.id !== announcement.id);
+      renderAdminAnnouncements();
+      await loadLandingAnnouncements();
+    } catch (error) {
+      showStoreMessage(error.message, true);
+    }
+  });
+
+  async function loadLandingAnnouncements() {
+    const result = await api("/api/announcements");
+    renderLandingAnnouncements(result.announcements);
+  }
+
   Promise.all([
     loadMenu(),
     refreshSession(),
     api("/api/addons").then((result) => { addons = result.addons; }),
+    loadLandingAnnouncements(),
   ]).catch((error) => {
     showStoreMessage(`Ordering service unavailable: ${error.message}`, true);
   });
 
   window.setInterval(() => {
+    loadLandingAnnouncements().catch((error) =>
+      console.error(`Announcement refresh failed: ${error.message}`));
     if (activePage !== "orders") return;
     if (currentUser?.role === "admin" && !adminDashboard.hidden) {
       loadAdminOrders().catch((error) => showStoreMessage(error.message, true));

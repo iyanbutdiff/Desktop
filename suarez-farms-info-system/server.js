@@ -161,6 +161,7 @@ function emptyStore() {
     users: [],
     menu: [],
     orders: [],
+    announcements: [],
     categories: [],
     addons: [
       { id: "espresso-shot", name: "Extra espresso shot", price: 25, available: true },
@@ -202,6 +203,7 @@ async function readSupabaseStore() {
     users: Array.isArray(row.state.users) ? row.state.users : [],
     menu: Array.isArray(row.state.menu) ? row.state.menu : [],
     orders: Array.isArray(row.state.orders) ? row.state.orders : [],
+    announcements: Array.isArray(row.state.announcements) ? row.state.announcements : [],
     categories: Array.isArray(row.state.categories) ? row.state.categories : [],
     addons: Array.isArray(row.state.addons) ? row.state.addons : [],
     settings: row.state.settings && typeof row.state.settings === "object"
@@ -294,7 +296,7 @@ async function readStore() {
   const orders = database.prepare(`
     SELECT id, customer_id, customer_name, customer_email, total,
       payment_method, gcash_reference, payment_status, status, created_at,
-      receipt_path, verified_at
+      receipt_path, verified_at, details_json
     FROM orders ORDER BY created_at DESC, rowid DESC
   `).all().map((order) => ({
     id: order.id,
@@ -309,6 +311,7 @@ async function readStore() {
     createdAt: order.created_at,
     receiptPath: order.receipt_path,
     verifiedAt: order.verified_at,
+    ...(JSON.parse(order.details_json || "{}")),
     items: [],
   }));
   const ordersById = new Map(orders.map((order) => [order.id, order]));
@@ -337,6 +340,13 @@ async function readStore() {
   const settings = Object.fromEntries(database.prepare(
     "SELECT key, value FROM store_settings",
   ).all().map((setting) => [setting.key, setting.value]));
+  let announcements = [];
+  try {
+    announcements = JSON.parse(settings.announcements || "[]");
+  } catch {
+    throw new Error("Stored announcements have an invalid structure.");
+  }
+  delete settings.announcements;
 
   return {
     users,
@@ -345,6 +355,7 @@ async function readStore() {
     categories,
     addons,
     settings,
+    announcements,
     menuCatalogVersion: metadata ? Number(metadata.value) : 0,
   };
 }
@@ -414,8 +425,9 @@ async function writeStore(store) {
     const insertOrder = database.prepare(`
       INSERT INTO orders (
         id, customer_id, customer_name, customer_email, total, payment_method,
-        gcash_reference, payment_status, status, created_at, receipt_path, verified_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        gcash_reference, payment_status, status, created_at, receipt_path, verified_at,
+        details_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const insertOrderItem = database.prepare(`
       INSERT INTO order_items (
@@ -436,6 +448,13 @@ async function writeStore(store) {
         order.createdAt,
         order.receiptPath || null,
         order.verifiedAt || null,
+        JSON.stringify({
+          orderMode: order.orderMode || "dine_in",
+          packaging: order.packaging || null,
+          distanceKm: order.distanceKm ?? null,
+          deliveryFee: order.deliveryFee || 0,
+          deliveryAddress: order.deliveryAddress || "",
+        }),
       );
       order.items.forEach((item, position) => {
         insertOrderItem.run(
@@ -463,6 +482,7 @@ async function writeStore(store) {
       for (const [key, value] of Object.entries(store.settings)) {
         insertSetting.run(key, value);
       }
+      insertSetting.run("announcements", JSON.stringify(store.announcements || []));
     }
     database.exec("COMMIT");
     return true;
@@ -523,7 +543,8 @@ async function initializeDatabase() {
       status TEXT NOT NULL,
       created_at TEXT NOT NULL,
       receipt_path TEXT,
-      verified_at TEXT
+      verified_at TEXT,
+      details_json TEXT NOT NULL DEFAULT '{}'
     );
     CREATE TABLE IF NOT EXISTS order_items (
       order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -555,6 +576,7 @@ async function initializeDatabase() {
   };
   ensureColumn("orders", "receipt_path", "TEXT");
   ensureColumn("orders", "verified_at", "TEXT");
+  ensureColumn("orders", "details_json", "TEXT NOT NULL DEFAULT '{}'");
   ensureColumn("order_items", "customizations_json", "TEXT NOT NULL DEFAULT '{}'");
   database.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS orders_gcash_reference_unique
@@ -712,13 +734,6 @@ function validEmail(value) {
 }
 
 function publicMenuItem(item) {
-  const beverageCategories = new Set([
-    "Coffee",
-    "Frappe",
-    "Milk Drinks",
-    "Matcha & Tea",
-    "Soda & Juices",
-  ]);
   return {
     id: item.id,
     name: item.name,
@@ -733,11 +748,24 @@ function publicMenuItem(item) {
   };
 }
 
+const beverageCategories = new Set([
+  "Coffee",
+  "Frappe",
+  "Milk Drinks",
+  "Matcha & Tea",
+  "Soda & Juices",
+]);
+
 function publicOrder(order, includeCustomer = false) {
   const result = {
     id: order.id,
     total: order.total,
     paymentMethod: order.paymentMethod,
+    orderMode: order.orderMode || "dine_in",
+    packaging: order.packaging || null,
+    distanceKm: order.distanceKm ?? null,
+    deliveryFee: order.deliveryFee || 0,
+    deliveryAddress: order.deliveryAddress || "",
     gcashReference: order.gcashReference,
     paymentStatus: order.paymentStatus,
     status: order.status,
@@ -768,7 +796,23 @@ function storefrontPaymentConfig(settings) {
     merchantNumber,
     qrImageUrl,
     configured: Boolean(merchantNumber && qrImageUrl),
+    deliveryEnabled: settings.delivery_enabled !== "false",
   };
+}
+
+function deliveryRateFor(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Manila",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value);
+  const minute = Number(parts.find((part) => part.type === "minute")?.value);
+  const time = hour * 60 + minute;
+  if (time >= 9 * 60 && time <= 17 * 60) return 26;
+  if (time >= 17 * 60 + 1 && time <= 21 * 60) return 32;
+  return null;
 }
 
 function checkOrderLookupRateLimit(request) {
@@ -1232,6 +1276,107 @@ async function handleRequest(request, response) {
     return;
   }
 
+  if (request.method === "GET" && pathname === "/api/announcements") {
+    const store = await readStore();
+    jsonResponse(response, 200, {
+      announcements: (store.announcements || []).filter((announcement) => announcement.active),
+    });
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/admin/announcements") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const store = await readStore();
+    jsonResponse(response, 200, { announcements: store.announcements || [] });
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/admin/announcements") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const body = await readJson(request);
+    if (!validText(body.title, 100) || !validText(body.content, 1000) ||
+      typeof body.active !== "boolean") {
+      sendError(response, 400, "Enter an announcement title and message, and choose whether it is published.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      const announcement = {
+        id: randomBytes(8).toString("hex").toUpperCase(),
+        title: body.title.trim(),
+        content: body.content.trim(),
+        active: body.active,
+        updatedAt: new Date().toISOString(),
+      };
+      store.announcements = [...(store.announcements || []), announcement];
+      return { announcement };
+    });
+    jsonResponse(response, 201, result);
+    return;
+  }
+
+  const announcementMatch = pathname.match(/^\/api\/admin\/announcements\/([A-F0-9]{16})$/);
+  if (announcementMatch && ["PUT", "DELETE"].includes(request.method)) {
+    if (!(await requireRole(request, response, "admin"))) return;
+    if (request.method === "DELETE") {
+      const result = await updateStore((store) => {
+        const before = store.announcements || [];
+        store.announcements = before.filter((announcement) => announcement.id !== announcementMatch[1]);
+        return { deleted: store.announcements.length !== before.length };
+      });
+      if (!result.deleted) {
+        sendError(response, 404, "Announcement not found.");
+        return;
+      }
+      jsonResponse(response, 200, { deleted: true });
+      return;
+    }
+    const body = await readJson(request);
+    if (!validText(body.title, 100) || !validText(body.content, 1000) ||
+      typeof body.active !== "boolean") {
+      sendError(response, 400, "Enter an announcement title and message, and choose whether it is published.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      const announcement = (store.announcements || []).find((entry) => entry.id === announcementMatch[1]);
+      if (!announcement) return { error: "Announcement not found." };
+      announcement.title = body.title.trim();
+      announcement.content = body.content.trim();
+      announcement.active = body.active;
+      announcement.updatedAt = new Date().toISOString();
+      return { announcement };
+    });
+    if (result.error) {
+      sendError(response, 404, result.error);
+      return;
+    }
+    jsonResponse(response, 200, result);
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/admin/settings/order") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const store = await readStore();
+    jsonResponse(response, 200, {
+      deliveryEnabled: store.settings.delivery_enabled !== "false",
+    });
+    return;
+  }
+
+  if (request.method === "PUT" && pathname === "/api/admin/settings/order") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const body = await readJson(request);
+    if (typeof body.deliveryEnabled !== "boolean") {
+      sendError(response, 400, "Choose whether delivery orders are available.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      store.settings.delivery_enabled = String(body.deliveryEnabled);
+      return { deliveryEnabled: body.deliveryEnabled };
+    });
+    jsonResponse(response, 200, result);
+    return;
+  }
+
   if (request.method === "GET" && pathname === "/api/admin/settings/gcash") {
     if (!(await requireRole(request, response, "admin"))) return;
     const store = await readStore();
@@ -1596,11 +1741,17 @@ async function handleRequest(request, response) {
     }
     const customer = session?.user.role === "customer" ? session.user : null;
     const body = await readJson(request);
-    if (body.paymentMethod !== "gcash") {
-      sendError(response, 400, "GCash is the required payment method.");
+    if (!["dine_in", "takeout", "delivery"].includes(body.orderMode)) {
+      sendError(response, 400, "Choose dine in, take out, or delivery.");
       return;
     }
-    if (typeof body.gcashReference !== "string" || !/^\d{13}$/.test(body.gcashReference.trim())) {
+    if (!["gcash", "cash"].includes(body.paymentMethod) ||
+      (body.orderMode === "delivery" && body.paymentMethod !== "gcash")) {
+      sendError(response, 400, "Delivery orders must be paid with GCash. Choose a valid payment method.");
+      return;
+    }
+    if (body.paymentMethod === "gcash" &&
+      (typeof body.gcashReference !== "string" || !/^\d{13}$/.test(body.gcashReference.trim()))) {
       sendError(response, 400, "Enter the 13-digit GCash reference number.");
       return;
     }
@@ -1612,10 +1763,29 @@ async function handleRequest(request, response) {
       sendError(response, 400, "Enter your name and a valid email address for guest checkout.");
       return;
     }
-    const paymentConfig = storefrontPaymentConfig((await readStore()).settings);
-    if (!paymentConfig.configured) {
+    const storefront = await readStore();
+    const paymentConfig = storefrontPaymentConfig(storefront.settings);
+    if (body.orderMode === "delivery" && !paymentConfig.deliveryEnabled) {
+      sendError(response, 409, "Delivery is currently unavailable because no rider is available.");
+      return;
+    }
+    if (body.paymentMethod === "gcash" && !paymentConfig.configured) {
       sendError(response, 503, "GCash merchant details and QR code have not been configured by the shop.");
       return;
+    }
+    let deliveryRate = null;
+    if (body.orderMode === "delivery") {
+      if (typeof body.distanceKm !== "number" || !Number.isFinite(body.distanceKm) ||
+        body.distanceKm < 0.1 || body.distanceKm > 100 ||
+        !validText(body.deliveryAddress, 240)) {
+        sendError(response, 400, "Enter a delivery address and a one-way distance from 0.1 to 100 KM.");
+        return;
+      }
+      deliveryRate = deliveryRateFor();
+      if (deliveryRate === null) {
+        sendError(response, 400, "Delivery is available from 9:00 AM to 9:00 PM. Please place your order during delivery hours.");
+        return;
+      }
     }
     if (body.items.some((item) => !item || typeof item.id !== "string" ||
       item.id.length > 64 || !Number.isInteger(item.quantity) ||
@@ -1630,13 +1800,15 @@ async function handleRequest(request, response) {
     let result;
     try {
       result = await updateStore((store) => {
-        if (store.orders.some((order) => order.gcashReference === body.gcashReference.trim())) {
+        if (body.paymentMethod === "gcash" &&
+          store.orders.some((order) => order.gcashReference === body.gcashReference.trim())) {
           return {
             error: "That GCash reference number has already been submitted.",
             statusCode: 409,
           };
         }
         const orderItems = [];
+        let mealBoxCount = 0;
         for (const requested of body.items) {
           const item = store.menu.find((candidate) =>
             candidate.id === requested.id && candidate.available,
@@ -1653,6 +1825,7 @@ async function handleRequest(request, response) {
             return { error: "Choose valid add-ons for each drink.", statusCode: 400 };
           }
           const isCustomizable = publicMenuItem(item).customizable;
+          if (!isCustomizable) mealBoxCount += requested.quantity;
           const size = options.size || "12 oz";
           const temperature = options.temperature || "Iced";
           const milk = options.milk || "Whole milk";
@@ -1693,21 +1866,43 @@ async function handleRequest(request, response) {
             } : {},
           });
         }
-        const totalInCents = orderItems.reduce(
+        const itemsTotalCents = orderItems.reduce(
           (sum, item) => sum + Math.round(item.unitPrice * 100) * item.quantity,
           0,
         );
+        const packaging = body.orderMode === "takeout"
+          ? {
+            utensilsFee: 5,
+            mealBoxCount,
+            mealBoxUnitFee: 10,
+            mealBoxFee: mealBoxCount * 10,
+            paperBag: mealBoxCount >= 3,
+          }
+          : null;
+        const deliveryFee = body.orderMode === "delivery"
+          ? Math.round(body.distanceKm * 2 * deliveryRate * 100) / 100
+          : 0;
+        const packagingTotalCents = packaging
+          ? Math.round((packaging.utensilsFee + packaging.mealBoxFee) * 100)
+          : 0;
+        const totalInCents = itemsTotalCents + packagingTotalCents +
+          Math.round(deliveryFee * 100);
         const order = {
           id: randomBytes(8).toString("hex").toUpperCase(),
           customerId: customer?.id || `guest_${randomBytes(12).toString("hex")}`,
           customerName: customer?.name || body.customerName.trim(),
           customerEmail: customer?.email || body.customerEmail.trim().toLowerCase(),
           items: orderItems,
+          orderMode: body.orderMode,
+          packaging,
+          distanceKm: body.orderMode === "delivery" ? body.distanceKm : null,
+          deliveryFee,
+          deliveryAddress: body.orderMode === "delivery" ? body.deliveryAddress.trim() : "",
           total: totalInCents / 100,
-          paymentMethod: "gcash",
-          gcashReference: body.gcashReference.trim(),
-          paymentStatus: "pending",
-          status: "pending_verification",
+          paymentMethod: body.paymentMethod,
+          gcashReference: body.paymentMethod === "gcash" ? body.gcashReference.trim() : "",
+          paymentStatus: body.paymentMethod === "gcash" ? "pending" : "pending_at_counter",
+          status: body.paymentMethod === "gcash" ? "pending_verification" : "received",
           createdAt: new Date().toISOString(),
           receiptPath: receiptFilename,
           verifiedAt: null,
