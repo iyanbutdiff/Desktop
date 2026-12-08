@@ -12,6 +12,52 @@ function setup() {
   return { store, member };
 }
 
+test("automatically enrolls existing customer accounts with a valid mobile number", () => {
+  const store = {
+    users: [{
+      id: "legacy-customer",
+      name: "Existing Customer",
+      mobileNumber: "09171234567",
+      email: "customer@example.com",
+    }],
+  };
+  const member = loyaltyCore.ensureMemberForUser(store, "legacy-customer");
+
+  assert.equal(member.fullName, "Existing Customer");
+  assert.equal(member.mobileNumber, "639171234567");
+  assert.equal(loyaltyCore.ensureMemberForUser(store, "legacy-customer").id, member.id);
+  assert.equal(store.loyalty.members.length, 1);
+});
+
+test("automatically enrolls and credits a valid account when its first order completes", () => {
+  const store = {
+    users: [{
+      id: "legacy-customer",
+      name: "Existing Customer",
+      mobileNumber: "+639171234567",
+      email: "",
+    }],
+  };
+
+  const transaction = loyaltyCore.earnOrder(store, {
+    userId: "legacy-customer",
+    orderId: "legacy-completed-order",
+    eligibleSpendCents: 20000,
+  });
+
+  assert.equal(transaction.starsDelta, 1);
+  assert.equal(store.loyalty.members.length, 1);
+  assert.equal(loyaltyCore.balance(store.loyalty, transaction.memberId), 1);
+});
+
+test("does not auto-enroll an existing account without a valid mobile number", () => {
+  const store = {
+    users: [{ id: "legacy-customer", name: "Existing Customer", mobileNumber: "" }],
+  };
+
+  assert.equal(loyaltyCore.ensureMemberForUser(store, "legacy-customer"), null);
+});
+
 test("earns one star for ₱200 and awards the exact remainders across orders", () => {
   const { store, member } = setup();
   loyaltyCore.earnOrder(store, { userId: "customer-1", orderId: "one", eligibleSpendCents: 20000 });

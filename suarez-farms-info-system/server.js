@@ -1406,7 +1406,10 @@ async function handleRequest(request, response) {
   if (request.method === "GET" && pathname === "/api/loyalty/me") {
     const customer = await requireRole(request, response, "customer");
     if (!customer) return;
-    const result = await updateStore((store) => loyaltyCore.dashboard(store, customer.id));
+    const result = await updateStore((store) => {
+      loyaltyCore.ensureMemberForUser(store, customer.id);
+      return loyaltyCore.dashboard(store, customer.id);
+    });
     if (!result.member) {
       sendError(response, 404, "No Carabao Stars membership is linked to this account.");
       return;

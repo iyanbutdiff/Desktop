@@ -181,18 +181,27 @@ test("loyalty APIs register members, credit POS orders idempotently, redeem and 
     }),
   });
   assert.equal(order.response.status, 201, `${JSON.stringify(order.result)} ${logs}`);
-  await request(`/api/admin/orders/${order.result.order.id}`, {
+  const markedPaid = await request(`/api/admin/orders/${order.result.order.id}`, {
     method: "PATCH",
     cookie: adminCookie,
     body: JSON.stringify({ action: "mark_paid" }),
   });
+  assert.equal(markedPaid.response.status, 200);
+  const completed = await request(`/api/admin/orders/${order.result.order.id}`, {
+    method: "PATCH",
+    cookie: adminCookie,
+    body: JSON.stringify({ status: "completed" }),
+  });
+  assert.equal(completed.response.status, 200);
+  const earnedAfterCompletion = await request("/api/loyalty/me", { cookie: customerCookie });
+  assert.equal(earnedAfterCompletion.result.balance, 1);
   await request(`/api/admin/orders/${order.result.order.id}`, {
     method: "PATCH",
     cookie: adminCookie,
     body: JSON.stringify({ status: "completed" }),
   });
-  const earnedAfterCompletion = await request("/api/loyalty/me", { cookie: customerCookie });
-  assert.equal(earnedAfterCompletion.result.balance, 1);
+  const afterDuplicateCompletion = await request("/api/loyalty/me", { cookie: customerCookie });
+  assert.equal(afterDuplicateCompletion.result.balance, 1);
   await request(`/api/admin/orders/${order.result.order.id}`, {
     method: "PATCH",
     cookie: adminCookie,

@@ -92,6 +92,28 @@ function memberForUser(loyalty, userId) {
   return loyalty.members.find((member) => member.userId === userId) || null;
 }
 
+function ensureMemberForUser(store, userId) {
+  const loyalty = ensureLoyalty(store);
+  const existing = memberForUser(loyalty, userId);
+  if (existing) return existing;
+
+  const user = store.users?.find((entry) => entry.id === userId);
+  if (!user || typeof user.name !== "string" || !user.name.trim() ||
+    typeof user.mobileNumber !== "string") {
+    return null;
+  }
+  const digits = user.mobileNumber.replace(/\D/g, "");
+  const mobileNumber = digits.startsWith("09") ? `63${digits.slice(1)}` : digits;
+  if (!/^639\d{9}$/.test(mobileNumber)) return null;
+
+  return createMember(store, {
+    userId,
+    fullName: user.name,
+    mobileNumber,
+    email: user.email || "",
+  });
+}
+
 function createMember(store, { userId, fullName, mobileNumber, email = "" }) {
   const loyalty = ensureLoyalty(store);
   const normalizedMobile = mobileNumber.replace(/\D/g, "");
@@ -150,7 +172,7 @@ function createBatch(loyalty, member, {
 function earnOrder(store, { userId, orderId, orderType, eligibleSpendCents, earnedAt = new Date() }) {
   const loyalty = ensureLoyalty(store);
   expireBatches(loyalty, earnedAt);
-  const member = memberForUser(loyalty, userId);
+  const member = ensureMemberForUser(store, userId);
   if (!member) return null;
   const existing = loyalty.transactions.find((transaction) =>
     transaction.idempotencyKey === `order-earn:${orderId}`,
@@ -686,6 +708,7 @@ module.exports = {
   ensureLoyalty,
   createMember,
   memberForUser,
+  ensureMemberForUser,
   balance,
   expireBatches,
   earnOrder,
