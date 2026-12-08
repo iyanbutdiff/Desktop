@@ -28,6 +28,7 @@
         </div>
         <nav class="main-nav" aria-label="Main navigation">
           <a href="#overview">Overview</a>
+          <a href="#loyalty">Loyalty Program</a>
           <a href="#special-items">Special Items</a>
           <a href="#orders">Orders</a>
           <a href="#contacts">Contacts</a>
@@ -91,6 +92,81 @@
               Suarez Farms is a cozy café in Naujan, Oriental Mindoro, made for
               slowing down, enjoying coffee, and taking in the fresh countryside air.
             </p>
+          </section>
+        </section>
+
+        <section id="loyalty" class="page-view loyalty-page" data-page-view="loyalty" aria-label="Loyalty Program" hidden>
+          <section class="loyalty-hero">
+            <img class="loyalty-logo" src="assets/carabao-stars-logo.svg" alt="Suarez Farms Carabao Stars circular carabao emblem" />
+            <p class="eyebrow">Suarez Farms rewards</p>
+            <h2>Suarez Farms Carabao Stars</h2>
+            <p class="loyalty-tagline">Every Purchase Brings You Closer to a Reward!</p>
+            <div class="loyalty-hero-actions">
+              <button id="loyalty-join-button" class="primary-btn" type="button">Join Carabao Stars</button>
+              <a class="secondary-btn" href="#login">Sign in</a>
+            </div>
+          </section>
+          <section class="loyalty-content">
+            <article class="panel loyalty-instructions">
+              <p class="eyebrow">Getting started</p>
+              <h3>How to join and enjoy your rewards</h3>
+              <ol class="loyalty-steps">
+                <li><strong>Register your membership.</strong> Create an account with your full name and mobile number; email is optional. One membership is allowed per mobile number. Sign in to view your account.</li>
+                <li><strong>Shop as usual.</strong> Earn on eligible food and beverage purchases for dine-in, takeout, delivery, and advance orders or reservations after the order is completed and payment is confirmed.</li>
+                <li><strong>Follow your stars.</strong> Check your balance, progress, reward vouchers, history, and batch expiration dates in <strong>MY CARABAO STARS</strong>.</li>
+                <li><strong>Choose a reward.</strong> Redeem stars for a ₱20, ₱50, or ₱100 discount, or save 350 stars for a Personalized Suarez Farms Mug.</li>
+              </ol>
+            </article>
+            <article class="panel loyalty-earning">
+              <p class="eyebrow">Earning Carabao Stars</p>
+              <h3>Every ₱200 in eligible spend earns 1 Star</h3>
+              <div class="loyalty-example-grid">
+                <p>₱200 <strong>1 Star</strong></p><p>₱400 <strong>2 Stars</strong></p>
+                <p>₱600 <strong>3 Stars</strong></p><p>₱1,000 <strong>5 Stars</strong></p>
+                <p>₱2,000 <strong>10 Stars</strong></p><p>₱5,000 <strong>25 Stars</strong></p>
+              </div>
+              <p>A remainder below ₱200 carries toward your next Star: ₱350 earns 1 Star and carries ₱150; your next eligible ₱50 purchase earns another Star.</p>
+              <p>Delivery fees, tips, cancelled orders, refunded amounts, and the portion paid with a loyalty discount or reward do not earn Stars. Stars are credited only after order completion and confirmed payment. Stars have no cash value and cannot be transferred.</p>
+            </article>
+            <article class="panel loyalty-rewards">
+              <p class="eyebrow">Rewards</p>
+              <h3>Redeem your Stars</h3>
+              <div class="loyalty-reward-grid">
+                <article><strong>20 Stars</strong><span>₱20 Discount</span></article>
+                <article><strong>50 Stars</strong><span>₱50 Discount</span></article>
+                <article><strong>100 Stars</strong><span>₱100 Discount</span></article>
+                <article><strong>350 Stars</strong><span>1 Personalized Suarez Farms Mug</span></article>
+              </div>
+              <p>Only one loyalty reward type may be redeemed per transaction. Discounted portions do not earn Stars. Redeemed Stars cannot be reused. Cancelled or refunded orders reverse associated Stars and reward adjustments. Mug Stars are deducted when the claim is confirmed; each mug claim is recorded to prevent duplicate claims.</p>
+            </article>
+            <article class="panel loyalty-expiration">
+              <p class="eyebrow">A friendly reminder</p>
+              <h3>Each Star batch is valid for 12 months</h3>
+              <p>Every earning batch expires on its own date, 12 months after it was earned. For example, Stars earned January 10, 2027 expire January 10, 2028 if unused. Earlier expirations do not remove newer, unexpired batches.</p>
+            </article>
+          </section>
+          <section id="loyalty-membership-register" class="panel loyalty-member-dashboard" hidden>
+            <p class="eyebrow">One more step</p>
+            <h3>Register your Carabao Stars membership</h3>
+            <p>Use your full name and a unique mobile number. Email is optional.</p>
+            <form id="loyalty-membership-form" class="loyalty-settings-form">
+              <label class="field-label" for="loyalty-register-name">Full name</label>
+              <input id="loyalty-register-name" type="text" maxlength="80" autocomplete="name" required />
+              <label class="field-label" for="loyalty-register-mobile">Mobile number</label>
+              <input id="loyalty-register-mobile" type="tel" inputmode="tel" maxlength="16" placeholder="09XXXXXXXXX" autocomplete="tel" required />
+              <label class="field-label" for="loyalty-register-email">Email address (optional)</label>
+              <input id="loyalty-register-email" type="email" maxlength="254" autocomplete="email" />
+              <button class="primary-btn" type="submit">Register membership</button>
+              <p id="loyalty-register-message" class="notice" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+          <section id="loyalty-member-dashboard" class="panel loyalty-member-dashboard" aria-labelledby="loyalty-dashboard-title" hidden>
+            <div class="section-heading">
+              <div><p class="eyebrow">Your rewards account</p><h3 id="loyalty-dashboard-title">MY CARABAO STARS</h3></div>
+              <strong id="loyalty-membership-id" class="loyalty-membership-id"></strong>
+            </div>
+            <div id="loyalty-dashboard-content"></div>
+            <p id="loyalty-message" class="notice" role="status" aria-live="polite"></p>
           </section>
         </section>
 
@@ -189,6 +265,9 @@
             </div>
             <nav id="admin-page-navigation" class="admin-page-navigation" aria-label="Admin dashboard pages">
               <button class="admin-page-link active" type="button" data-admin-page-link="overview" aria-current="page">Overview</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="loyalty-members">Loyalty members</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="loyalty-reports">Loyalty reports</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="loyalty-settings">Loyalty settings</button>
               <button class="admin-page-link" type="button" data-admin-page-link="orders">Orders</button>
               <button class="admin-page-link" type="button" data-admin-page-link="menu">Menu</button>
               <button class="admin-page-link" type="button" data-admin-page-link="delivery">Delivery</button>
@@ -202,6 +281,70 @@
               <article class="panel"><span>Total orders</span><strong id="total-orders">0</strong></article>
               <article class="panel"><span>Best-selling item</span><strong id="best-selling-item">—</strong></article>
             </div>
+            <section id="admin-page-loyalty-members" class="panel loyalty-admin-panel" data-admin-page="loyalty-members" hidden>
+              <div class="section-heading"><div><p class="eyebrow">Member care</p><h3>Carabao Stars members</h3></div></div>
+              <label class="field-label" for="loyalty-member-search">Search by name, mobile, or membership ID</label>
+              <input id="loyalty-member-search" type="search" placeholder="Search Carabao Stars members" />
+              <div id="loyalty-admin-members" class="loyalty-admin-members"></div>
+              <form id="loyalty-pos-form" class="loyalty-adjust-form">
+                <h4>Cashier · Record a completed POS order</h4>
+                <label class="field-label" for="loyalty-pos-member">Member mobile or membership ID</label>
+                <input id="loyalty-pos-member" name="memberId" maxlength="64" required />
+                <label class="field-label" for="loyalty-pos-reference">Order reference (required for duplicate protection)</label>
+                <input id="loyalty-pos-reference" name="reference" maxlength="64" required />
+                <label class="field-label" for="loyalty-pos-type">Order type</label>
+                <select id="loyalty-pos-type" name="orderType" required>
+                  <option value="Dine-in">Dine-in</option>
+                  <option value="Takeout">Takeout</option>
+                  <option value="Delivery">Delivery</option>
+                  <option value="Advance order/reservation">Advance order/reservation</option>
+                </select>
+                <label class="field-label" for="loyalty-pos-spend">Eligible food and beverage spend (₱)</label>
+                <input id="loyalty-pos-spend" name="eligibleSpend" type="number" min="0" max="1000000" step="0.01" required />
+                <label class="checkbox-label"><input id="loyalty-pos-payment-confirmed" type="checkbox" required /> Payment confirmed</label>
+                <label class="checkbox-label"><input id="loyalty-pos-order-completed" type="checkbox" required /> Order completed</label>
+                <button class="primary-btn" type="submit">Credit eligible Stars</button>
+                <p id="loyalty-pos-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+              <form id="loyalty-adjust-form" class="loyalty-adjust-form">
+                <h4>Manual Star adjustment</h4>
+                <label class="field-label" for="loyalty-adjust-member">Member ID or membership ID</label>
+                <input id="loyalty-adjust-member" name="memberId" maxlength="64" required />
+                <label class="field-label" for="loyalty-adjust-stars">Stars to add or deduct (use a negative number to deduct)</label>
+                <input id="loyalty-adjust-stars" name="starsDelta" type="number" min="-10000" max="10000" step="1" required />
+                <label class="field-label" for="loyalty-adjust-reason">Required reason</label>
+                <textarea id="loyalty-adjust-reason" name="reason" maxlength="500" required></textarea>
+                <button class="primary-btn" type="submit">Save adjustment</button>
+                <p id="loyalty-admin-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+            </section>
+            <section id="admin-page-loyalty-reports" class="panel loyalty-admin-panel" data-admin-page="loyalty-reports" hidden>
+              <div class="section-heading"><div><p class="eyebrow">Program performance</p><h3>Carabao Stars reports</h3></div></div>
+              <div class="loyalty-report-filters">
+                <label class="field-label" for="loyalty-report-month">Month</label><input id="loyalty-report-month" type="month" />
+                <label class="field-label" for="loyalty-report-year">Year</label><input id="loyalty-report-year" type="number" min="2020" max="2200" placeholder="2027" />
+                <label class="field-label" for="loyalty-report-from">From</label><input id="loyalty-report-from" type="date" />
+                <label class="field-label" for="loyalty-report-to">To</label><input id="loyalty-report-to" type="date" />
+                <button id="loyalty-report-run" class="secondary-btn" type="button">Update report</button>
+              </div>
+              <div id="loyalty-report-summary" class="loyalty-report-summary"></div>
+              <h4>Purchase and redemption history</h4>
+              <div id="loyalty-report-history" class="loyalty-report-history"></div>
+            </section>
+            <section id="admin-page-loyalty-settings" class="panel loyalty-admin-panel" data-admin-page="loyalty-settings" hidden>
+              <div class="section-heading"><div><p class="eyebrow">Program rules</p><h3>Carabao Stars settings</h3></div></div>
+              <form id="loyalty-settings-form" class="loyalty-settings-form">
+                <label class="field-label" for="loyalty-star-unit">Eligible spend per Star (₱)</label><input id="loyalty-star-unit" name="starUnitAmount" type="number" min="1" max="100000" step="0.01" required />
+                <label class="field-label" for="loyalty-expiration-months">Batch expiration (months)</label><input id="loyalty-expiration-months" name="expirationMonths" type="number" min="1" max="120" step="1" required />
+                <label class="field-label" for="loyalty-mug-stars">Mug claim Stars</label><input id="loyalty-mug-stars" name="mugRequiredStars" type="number" min="1" max="100000" step="1" required />
+                <label class="field-label" for="loyalty-mug-cost">Mug production cost estimate (₱)</label><input id="loyalty-mug-cost" name="mugProductionCost" type="number" min="0" max="100000" step="0.01" required />
+                <h4>Reward tiers, availability, descriptions, and image URLs</h4>
+                <div id="loyalty-reward-settings" class="loyalty-reward-settings"></div>
+                <button id="loyalty-add-reward" class="secondary-btn" type="button">Add reward tier</button>
+                <button class="primary-btn" type="submit">Save settings prospectively</button>
+                <p id="loyalty-settings-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+            </section>
 
             <section id="admin-page-delivery" class="panel order-controls-panel" data-admin-page="delivery" hidden>
               <div class="section-heading">
@@ -316,6 +459,7 @@
                 <select id="admin-payment-filter">
                   <option value="">All payments</option>
                   <option value="pending">Pending</option>
+                  <option value="pending_at_counter">Due at counter</option>
                   <option value="paid">Verified</option>
                   <option value="rejected">Rejected</option>
                 </select>
@@ -436,8 +580,10 @@
             <form id="auth-form" class="auth-form">
               <label id="name-label" class="field-label" for="auth-name" hidden>Your name</label>
               <input id="auth-name" name="name" type="text" maxlength="80" autocomplete="name" placeholder="Your name" hidden />
-              <label id="email-label" class="field-label" for="auth-email">Email</label>
-              <input id="auth-email" name="email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com" required />
+              <label id="mobile-label" class="field-label" for="auth-mobile" hidden>Mobile number (required for membership)</label>
+              <input id="auth-mobile" name="mobileNumber" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" placeholder="09XXXXXXXXX" hidden />
+              <label id="email-label" class="field-label" for="auth-email">Email or mobile number</label>
+              <input id="auth-email" name="email" type="text" maxlength="254" autocomplete="username" placeholder="Email or mobile number" required />
               <label id="username-label" class="field-label" for="auth-username" hidden>Admin username</label>
               <input id="auth-username" name="username" type="text" autocomplete="username" placeholder="Admin username" hidden />
               <label class="field-label" for="auth-password">Password</label>
@@ -536,6 +682,11 @@
           <p class="upload-help">Calculate the route by address or share your location. If automatic lookup is unavailable, enter the one-way KM distance manually. Free route data by <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
         </div>
         <div id="checkout-breakdown" class="checkout-breakdown" aria-live="polite"></div>
+        <div id="loyalty-checkout-voucher" class="loyalty-checkout-voucher" hidden>
+          <label class="field-label" for="loyalty-discount-select">Carabao Stars discount reward (optional)</label>
+          <select id="loyalty-discount-select"><option value="">Do not use a reward</option></select>
+          <p class="upload-help">The redeemed amount is removed from eligible spend for this order.</p>
+        </div>
         <fieldset class="payment-method-options">
           <legend class="field-label">Payment method</legend>
           <label class="checkbox-label"><input type="radio" name="paymentMethod" value="gcash" checked /> GCash</label>

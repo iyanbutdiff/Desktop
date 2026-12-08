@@ -1,6 +1,7 @@
 const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const loyaltyCore = require("./loyalty-core.js");
 const {
   createHash,
   randomBytes,
@@ -190,6 +191,13 @@ function emptyStore() {
     },
     sessions: [],
     menuCatalogVersion: 0,
+    loyalty: {
+      settings: structuredClone(loyaltyCore.DEFAULT_SETTINGS),
+      members: [],
+      batches: [],
+      transactions: [],
+      redemptions: [],
+    },
   };
 }
 
@@ -205,7 +213,7 @@ function addStoreRevision(store, revision) {
 async function readSupabaseStore() {
   const rows = await supabaseRequest(stateEndpoint("?id=eq.main&select=revision,state"));
   if (!Array.isArray(rows) || !rows.length) {
-    throw new Error("The Supabase state row is missing. Run supabase-schema.sql in the Supabase SQL Editor.");
+    throw new Error("The Supabase state row is missing. Run supabase-schema.sql and supabase-loyalty.sql in the Supabase SQL Editor.");
   }
   const row = rows[0];
   if (!row.state || typeof row.state !== "object" || Array.isArray(row.state)) {
@@ -225,6 +233,9 @@ async function readSupabaseStore() {
       ? row.state.settings
       : {},
     sessions: Array.isArray(row.state.sessions) ? row.state.sessions : [],
+    loyalty: row.state.loyalty && typeof row.state.loyalty === "object"
+      ? row.state.loyalty
+      : emptyStore().loyalty,
   }, row.revision);
 }
 
@@ -244,15 +255,11 @@ async function writeSupabaseStore(store) {
     }
   }
   store.categories = [...categoryNames.values()];
-  const rows = await supabaseRequest(
-    stateEndpoint(`?id=eq.main&revision=eq.${revision}&select=revision`),
-    {
-      method: "PATCH",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({ revision: revision + 1, state: store }),
-    },
-  );
-  if (!Array.isArray(rows) || rows.length === 0) return false;
+  const committed = await supabaseRequest("/rest/v1/rpc/loyalty_commit_application_state", {
+    method: "POST",
+    body: JSON.stringify({ p_revision: revision, p_state: store }),
+  });
+  if (committed !== true) return false;
   store.__revision = revision + 1;
   return true;
 }
@@ -277,12 +284,13 @@ async function readStore() {
   if (!database) throw new Error("The store database has not been initialized.");
 
   const users = database.prepare(`
-    SELECT id, name, email, password_salt, password_hash, role, created_at
+    SELECT id, name, email, mobile_number, password_salt, password_hash, role, created_at
     FROM users
   `).all().map((user) => ({
     id: user.id,
     name: user.name,
     email: user.email,
+    mobileNumber: user.mobile_number || "",
     passwordSalt: user.password_salt,
     passwordHash: user.password_hash,
     role: user.role,
@@ -357,14 +365,17 @@ async function readStore() {
   ).all().map((setting) => [setting.key, setting.value]));
   let announcements = [];
   let specialItems = [];
+  let loyalty = null;
   try {
     announcements = JSON.parse(settings.announcements || "[]");
     specialItems = JSON.parse(settings.special_items || "[]");
+    loyalty = settings.loyalty_state ? JSON.parse(settings.loyalty_state) : null;
   } catch {
-    throw new Error("Stored announcement or special-item data has an invalid structure.");
+    throw new Error("Stored announcement, special-item, or loyalty data has an invalid structure.");
   }
   delete settings.announcements;
   delete settings.special_items;
+  delete settings.loyalty_state;
 
   return {
     users,
@@ -375,6 +386,7 @@ async function readStore() {
     settings,
     announcements,
     specialItems,
+    loyalty,
     menuCatalogVersion: metadata ? Number(metadata.value) : 0,
   };
 }
@@ -409,12 +421,13 @@ async function writeStore(store) {
       .map((category) => [category.name.toLocaleLowerCase(), category.id]));
 
     const insertUser = database.prepare(`
-      INSERT INTO users (id, name, email, password_salt, password_hash, role, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO users (id, name, email, mobile_number, password_salt, password_hash, role, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const user of store.users) {
       insertUser.run(
-        user.id, user.name, user.email, user.passwordSalt, user.passwordHash, user.role, user.createdAt,
+        user.id, user.name, user.email, user.mobileNumber || "", user.passwordSalt,
+        user.passwordHash, user.role, user.createdAt,
       );
     }
 
@@ -474,6 +487,11 @@ async function writeStore(store) {
           distanceSource: order.distanceSource || "",
           deliveryFee: order.deliveryFee || 0,
           deliveryAddress: order.deliveryAddress || "",
+          eligibleItemsAmount: order.eligibleItemsAmount ?? order.total,
+          loyaltyDiscountAmount: order.loyaltyDiscountAmount || 0,
+          loyaltyRewardRedemptionId: order.loyaltyRewardRedemptionId || null,
+          loyaltyRefundedCents: order.loyaltyRefundedCents || 0,
+          refundHistory: order.refundHistory || [],
           guestTrackingTokenHash: order.guestTrackingTokenHash || null,
         }),
       );
@@ -505,6 +523,7 @@ async function writeStore(store) {
       }
       insertSetting.run("announcements", JSON.stringify(store.announcements || []));
       insertSetting.run("special_items", JSON.stringify(store.specialItems || []));
+      insertSetting.run("loyalty_state", JSON.stringify(loyaltyCore.ensureLoyalty(store)));
     }
     database.exec("COMMIT");
     return true;
@@ -532,6 +551,7 @@ async function initializeDatabase() {
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       email TEXT NOT NULL,
+      mobile_number TEXT NOT NULL DEFAULT '',
       password_salt TEXT NOT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL,
@@ -597,12 +617,15 @@ async function initializeDatabase() {
     if (!existing) database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   };
   ensureColumn("orders", "receipt_path", "TEXT");
+  ensureColumn("users", "mobile_number", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("orders", "verified_at", "TEXT");
   ensureColumn("orders", "details_json", "TEXT NOT NULL DEFAULT '{}'");
   ensureColumn("order_items", "customizations_json", "TEXT NOT NULL DEFAULT '{}'");
   database.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS orders_gcash_reference_unique
       ON orders(gcash_reference) WHERE gcash_reference <> '';
+    CREATE UNIQUE INDEX IF NOT EXISTS users_mobile_number_unique
+      ON users(mobile_number) WHERE mobile_number <> '';
     CREATE INDEX IF NOT EXISTS orders_created_at_idx ON orders(created_at);
     CREATE INDEX IF NOT EXISTS orders_status_idx ON orders(status, payment_status);
   `);
@@ -673,6 +696,7 @@ function safeUser(user) {
     id: user.id,
     name: user.name,
     email: user.email,
+    mobileNumber: user.mobileNumber || "",
     role: user.role,
   };
 }
@@ -753,6 +777,16 @@ function validEmail(value) {
   return typeof value === "string" &&
     value.length <= 254 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function validMobileNumber(value) {
+  return typeof value === "string" &&
+    /^(?:09\d{9}|\+639\d{9}|639\d{9})$/.test(value.trim());
+}
+
+function normalizeMobileNumber(value) {
+  const digits = value.trim().replace(/\D/g, "");
+  return digits.startsWith("09") ? `63${digits.slice(1)}` : digits;
 }
 
 function publicMenuItem(item) {
@@ -1358,6 +1392,253 @@ async function handleRequest(request, response) {
     return;
   }
 
+  if (request.method === "GET" && pathname === "/api/loyalty/program") {
+    const store = await readStore();
+    const loyalty = loyaltyCore.ensureLoyalty(store);
+    jsonResponse(response, 200, {
+      name: "Suarez Farms Carabao Stars",
+      tagline: "Every Purchase Brings You Closer to a Reward!",
+      settings: loyalty.settings,
+    });
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/loyalty/me") {
+    const customer = await requireRole(request, response, "customer");
+    if (!customer) return;
+    const result = await updateStore((store) => loyaltyCore.dashboard(store, customer.id));
+    if (!result.member) {
+      sendError(response, 404, "No Carabao Stars membership is linked to this account.");
+      return;
+    }
+    jsonResponse(response, 200, result);
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/loyalty/register") {
+    const customer = await requireRole(request, response, "customer");
+    if (!customer) return;
+    const body = await readJson(request);
+    if (!validText(body.fullName, 80) || !validMobileNumber(body.mobileNumber) ||
+      (body.email !== undefined && body.email !== "" && !validEmail(body.email))) {
+      sendError(response, 400, "Enter your full name, a valid mobile number, and an optional valid email address.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      const user = store.users.find((entry) => entry.id === customer.id);
+      if (!user) {
+        const error = new Error("Customer account not found.");
+        error.statusCode = 404;
+        throw error;
+      }
+      const mobileNumber = normalizeMobileNumber(body.mobileNumber);
+      if (store.users.some((entry) => entry.id !== customer.id &&
+        entry.mobileNumber === mobileNumber) ||
+        loyaltyCore.ensureLoyalty(store).members.some((entry) =>
+          entry.userId !== customer.id && entry.mobileNumber === mobileNumber,
+        )) {
+        const error = new Error("This mobile number is already registered to another account or membership.");
+        error.statusCode = 409;
+        throw error;
+      }
+      const email = body.email ? body.email.trim().toLowerCase() : "";
+      if (email && store.users.some((entry) => entry.id !== customer.id && entry.email === email)) {
+        const error = new Error("That email address is already used by another account.");
+        error.statusCode = 409;
+        throw error;
+      }
+      const existing = loyaltyCore.memberForUser(loyaltyCore.ensureLoyalty(store), customer.id);
+      if (existing) return { member: existing };
+      user.name = body.fullName.trim();
+      user.mobileNumber = mobileNumber;
+      if (email) user.email = email;
+      const member = loyaltyCore.createMember(store, {
+        userId: customer.id,
+        fullName: body.fullName,
+        mobileNumber,
+        email: email || user.email || "",
+      });
+      return { member };
+    });
+    jsonResponse(response, 201, result);
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/loyalty/redeem") {
+    const customer = await requireRole(request, response, "customer");
+    if (!customer) return;
+    const body = await readJson(request);
+    const redemption = await updateStore((store) =>
+      loyaltyCore.redeemReward(store, {
+        userId: customer.id,
+        rewardId: body.rewardId,
+        transactionKey: body.transactionKey,
+      }),
+    );
+    jsonResponse(response, 201, { redemption });
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/admin/loyalty/members") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const query = (url.searchParams.get("q") || "").trim().toLocaleLowerCase();
+    if (query.length > 120) {
+      sendError(response, 400, "Member search text is too long.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      const loyalty = loyaltyCore.ensureLoyalty(store);
+      loyaltyCore.expireBatches(loyalty);
+      const normalizedQuery = validMobileNumber(query) ? normalizeMobileNumber(query) : query;
+      const members = loyalty.members
+        .filter((member) => !query || [
+          member.fullName,
+          member.mobileNumber,
+          member.membershipId,
+        ].some((value) => value.toLocaleLowerCase().includes(query) ||
+          value.toLocaleLowerCase().includes(normalizedQuery)))
+        .sort((left, right) => left.fullName.localeCompare(right.fullName))
+        .map((member) => ({
+          ...member,
+          balance: loyaltyCore.balance(loyalty, member.id),
+          transactions: loyalty.transactions
+            .filter((entry) => entry.memberId === member.id)
+            .sort((left, right) => right.createdAt.localeCompare(left.createdAt)),
+          redemptions: loyalty.redemptions
+            .filter((entry) => entry.memberId === member.id)
+            .sort((left, right) => right.createdAt.localeCompare(left.createdAt)),
+          batches: loyalty.batches
+            .filter((batch) => batch.memberId === member.id)
+            .sort((left, right) => left.expiresAt.localeCompare(right.expiresAt)),
+        }));
+      return { members };
+    });
+    jsonResponse(response, 200, result);
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/admin/loyalty/adjust") {
+    const admin = await requireRole(request, response, "admin");
+    if (!admin) return;
+    const body = await readJson(request);
+    const result = await updateStore((store) =>
+      loyaltyCore.adjustStars(store, {
+        memberId: body.memberId,
+        starsDelta: Number(body.starsDelta),
+        reason: body.reason,
+        actorId: admin.id,
+        transactionKey: body.transactionKey,
+      }),
+    );
+    jsonResponse(response, 201, { transaction: result });
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/admin/loyalty/pos-order") {
+    const admin = await requireRole(request, response, "admin");
+    if (!admin) return;
+    const body = await readJson(request);
+    const orderTypes = new Set(["Dine-in", "Takeout", "Delivery", "Advance order/reservation"]);
+    const spendCents = Math.round(Number(body.eligibleSpend) * 100);
+    if (!validText(body.memberId, 64) ||
+      typeof body.reference !== "string" || !/^[A-Za-z0-9._-]{1,48}$/.test(body.reference.trim()) ||
+      !orderTypes.has(body.orderType) ||
+      !Number.isSafeInteger(spendCents) || spendCents < 0 ||
+      body.paymentConfirmed !== true || body.orderCompleted !== true) {
+      sendError(response, 400, "Enter a member, unique order reference, eligible spend, valid order type, and confirm completed order and payment.");
+      return;
+    }
+    const orderId = `POS-${body.reference.trim().toUpperCase()}`;
+    const result = await updateStore((store) => {
+      const loyalty = loyaltyCore.ensureLoyalty(store);
+      const member = loyalty.members.find((entry) =>
+        entry.id === body.memberId || entry.membershipId === body.memberId ||
+        entry.mobileNumber === normalizeMobileNumber(body.memberId),
+      );
+      if (!member) {
+        const error = new Error("Loyalty member not found.");
+        error.statusCode = 404;
+        throw error;
+      }
+      const transaction = loyaltyCore.earnOrder(store, {
+        userId: member.userId,
+        orderId,
+        orderType: body.orderType,
+        eligibleSpendCents: spendCents,
+      });
+      return { transaction, memberId: member.membershipId, balance: loyaltyCore.balance(loyalty, member.id) };
+    });
+    jsonResponse(response, 201, result);
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/admin/loyalty/reports") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const from = url.searchParams.get("from") || "";
+    const to = url.searchParams.get("to") || "";
+    const validDate = (value) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value);
+    if (!validDate(from) || !validDate(to) ||
+      (from && to && from > to)) {
+      sendError(response, 400, "Choose a valid report date range.");
+      return;
+    }
+    const result = await updateStore((store) => loyaltyCore.report(store, { from, to }));
+    jsonResponse(response, 200, result);
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/admin/loyalty/settings") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const store = await readStore();
+    jsonResponse(response, 200, { settings: loyaltyCore.ensureLoyalty(store).settings });
+    return;
+  }
+
+  if (request.method === "PUT" && pathname === "/api/admin/loyalty/settings") {
+    const admin = await requireRole(request, response, "admin");
+    if (!admin) return;
+    const body = await readJson(request);
+    const settings = await updateStore((store) => {
+      const updated = loyaltyCore.updateSettings(store, body);
+      store.loyalty.settings.updatedBy = admin.id;
+      return updated;
+    });
+    jsonResponse(response, 200, { settings });
+    return;
+  }
+
+  const loyaltyRedemptionMatch = pathname.match(/^\/api\/admin\/loyalty\/redemptions\/([a-f0-9]{24})$/);
+  if (loyaltyRedemptionMatch && request.method === "PATCH") {
+    const admin = await requireRole(request, response, "admin");
+    if (!admin) return;
+    const body = await readJson(request);
+    const allowedFulfillment = ["pending", "in_production", "ready", "claimed"];
+    if (!allowedFulfillment.includes(body.fulfillmentStatus)) {
+      sendError(response, 400, "Choose a valid reward fulfillment status.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      const redemption = loyaltyCore.ensureLoyalty(store).redemptions.find((entry) =>
+        entry.id === loyaltyRedemptionMatch[1],
+      );
+      if (!redemption || redemption.rewardType !== "mug") {
+        return { error: "Mug claim not found.", statusCode: 404 };
+      }
+      redemption.fulfillmentStatus = body.fulfillmentStatus;
+      redemption.fulfillmentUpdatedAt = new Date().toISOString();
+      redemption.fulfillmentUpdatedBy = admin.id;
+      redemption.claimed = body.fulfillmentStatus === "claimed";
+      if (redemption.claimed) redemption.claimedAt = redemption.fulfillmentUpdatedAt;
+      return { redemption };
+    });
+    if (result.error) {
+      sendError(response, result.statusCode, result.error);
+      return;
+    }
+    jsonResponse(response, 200, result);
+    return;
+  }
+
   if (request.method === "POST" && pathname === "/api/uploads/sign") {
     const body = await readJson(request);
     if (!isSupabaseMode()) {
@@ -1751,8 +2032,12 @@ async function handleRequest(request, response) {
       sendError(response, 400, "Enter your name (up to 80 characters).");
       return;
     }
-    if (!validEmail(body.email)) {
-      sendError(response, 400, "Enter a valid email address.");
+    if (body.email !== undefined && body.email !== "" && !validEmail(body.email)) {
+      sendError(response, 400, "Enter a valid email address or leave it blank.");
+      return;
+    }
+    if (!validMobileNumber(body.mobileNumber)) {
+      sendError(response, 400, "Enter a valid Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).");
       return;
     }
     if (typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128) {
@@ -1760,15 +2045,21 @@ async function handleRequest(request, response) {
       return;
     }
 
-    const email = body.email.trim().toLowerCase();
+    const email = (body.email || "").trim().toLowerCase();
+    const mobileNumber = normalizeMobileNumber(body.mobileNumber);
     const result = await updateStore((store) => {
-      if (store.users.some((user) => user.email === email)) {
+      if (email && store.users.some((user) => user.email === email)) {
         return { error: "An account with that email already exists.", statusCode: 409 };
+      }
+      if (store.users.some((user) => user.mobileNumber === mobileNumber) ||
+        loyaltyCore.ensureLoyalty(store).members.some((member) => member.mobileNumber === mobileNumber)) {
+        return { error: "An account or membership already uses this mobile number.", statusCode: 409 };
       }
       const salt = randomBytes(16);
       const user = {
         id: randomBytes(16).toString("hex"),
         name: body.name.trim(),
+        mobileNumber,
         email,
         passwordSalt: salt.toString("hex"),
         passwordHash: scryptSync(body.password, salt, 64).toString("hex"),
@@ -1776,6 +2067,12 @@ async function handleRequest(request, response) {
         createdAt: new Date().toISOString(),
       };
       store.users.push(user);
+      loyaltyCore.createMember(store, {
+        userId: user.id,
+        fullName: user.name,
+        mobileNumber,
+        email,
+      });
       return { user };
     });
     if (result.error) {
@@ -1807,13 +2104,17 @@ async function handleRequest(request, response) {
       return;
     }
 
-    if (body.role !== "customer" || !validEmail(body.email) || typeof body.password !== "string") {
-      sendError(response, 400, "Enter your account email and password.");
+    if (body.role !== "customer" ||
+      !(validEmail(body.email) || validMobileNumber(body.email)) ||
+      typeof body.password !== "string") {
+      sendError(response, 400, "Enter your account email or mobile number and password.");
       return;
     }
     const store = await readStore();
-    const email = body.email.trim().toLowerCase();
-    const user = store.users.find((candidate) => candidate.email === email);
+    const identifier = body.email.trim().toLowerCase();
+    const user = validEmail(identifier)
+      ? store.users.find((candidate) => candidate.email === identifier)
+      : store.users.find((candidate) => candidate.mobileNumber === normalizeMobileNumber(identifier));
     const salt = user ? Buffer.from(user.passwordSalt, "hex") : Buffer.alloc(16);
     const expectedHash = user ? Buffer.from(user.passwordHash, "hex") : Buffer.alloc(64);
     const submittedHash = scryptSync(body.password, salt, 64);
@@ -2199,10 +2500,32 @@ async function handleRequest(request, response) {
             } : {},
           });
         }
-        const itemsTotalCents = orderItems.reduce(
+        let itemsTotalCents = orderItems.reduce(
           (sum, item) => sum + Math.round(item.unitPrice * 100) * item.quantity,
           0,
         );
+        let loyaltyDiscountCents = 0;
+        let rewardRedemption = null;
+        if (body.rewardRedemptionId !== undefined) {
+          if (!customer) {
+            return { error: "Sign in to use a Carabao Stars reward.", statusCode: 403 };
+          }
+          const loyalty = loyaltyCore.ensureLoyalty(store);
+          const member = loyaltyCore.memberForUser(loyalty, customer.id);
+          rewardRedemption = loyalty.redemptions.find((entry) =>
+            entry.id === body.rewardRedemptionId &&
+            entry.memberId === member?.id &&
+            entry.rewardType === "discount" &&
+            entry.status === "issued",
+          );
+          if (!rewardRedemption) {
+            return { error: "That discount reward is no longer available.", statusCode: 409 };
+          }
+          loyaltyDiscountCents = Math.min(
+            itemsTotalCents,
+            Math.round(rewardRedemption.discountAmount * 100),
+          );
+        }
         const packaging = body.orderMode === "takeout"
           ? {
             utensilsFee: 5,
@@ -2218,13 +2541,16 @@ async function handleRequest(request, response) {
         const packagingTotalCents = packaging
           ? Math.round((packaging.utensilsFee + packaging.mealBoxFee) * 100)
           : 0;
-        const totalInCents = itemsTotalCents + packagingTotalCents +
+        const totalInCents = Math.max(0, itemsTotalCents - loyaltyDiscountCents) + packagingTotalCents +
           Math.round(deliveryFee * 100);
+        const orderId = randomBytes(8).toString("hex").toUpperCase();
         const order = {
-          id: randomBytes(8).toString("hex").toUpperCase(),
+          id: orderId,
           customerId: customer?.id || `guest_${randomBytes(12).toString("hex")}`,
           customerName: customer?.name || body.customerName.trim(),
-          customerEmail: customer?.email || body.customerEmail.trim().toLowerCase(),
+          customerEmail: customer
+            ? customer.email
+            : body.customerEmail.trim().toLowerCase(),
           items: orderItems,
           orderMode: body.orderMode,
           packaging,
@@ -2235,6 +2561,9 @@ async function handleRequest(request, response) {
           deliveryFee,
           deliveryAddress: body.orderMode === "delivery" ? body.deliveryAddress.trim() : "",
           total: totalInCents / 100,
+          eligibleItemsAmount: Math.max(0, itemsTotalCents - loyaltyDiscountCents) / 100,
+          loyaltyDiscountAmount: loyaltyDiscountCents / 100,
+          loyaltyRewardRedemptionId: rewardRedemption?.id || null,
           paymentMethod: body.paymentMethod,
           gcashReference: body.paymentMethod === "gcash" ? body.gcashReference.trim() : "",
           paymentStatus: body.paymentMethod === "gcash" ? "pending" : "pending_at_counter",
@@ -2246,6 +2575,11 @@ async function handleRequest(request, response) {
             ? createHash("sha256").update(guestTrackingToken).digest("hex")
             : null,
         };
+        if (rewardRedemption) {
+          rewardRedemption.status = "applied";
+          rewardRedemption.orderId = order.id;
+          rewardRedemption.appliedAt = order.createdAt;
+        }
         store.orders.unshift(order);
         return { order };
       });
@@ -2310,7 +2644,7 @@ async function handleRequest(request, response) {
     const paymentStatus = url.searchParams.get("paymentStatus") || "";
     const validStatuses = ["pending_verification", "received", "preparing", "ready", "completed", "cancelled"];
     if (search.length > 120 || (status && !validStatuses.includes(status)) ||
-      (paymentStatus && !["pending", "paid", "rejected"].includes(paymentStatus))) {
+      (paymentStatus && !["pending", "pending_at_counter", "paid", "rejected"].includes(paymentStatus))) {
       sendError(response, 400, "Invalid order search or filter.");
       return;
     }
@@ -2351,6 +2685,64 @@ async function handleRequest(request, response) {
     return;
   }
 
+  const refundMatch = pathname.match(/^\/api\/admin\/orders\/([A-F0-9]{16})\/refund$/);
+  if (refundMatch && request.method === "POST") {
+    const admin = await requireRole(request, response, "admin");
+    if (!admin) return;
+    const body = await readJson(request);
+    const refundCents = Math.round(Number(body.amount) * 100);
+    if (!Number.isSafeInteger(refundCents) || refundCents <= 0 ||
+      typeof body.reason !== "string" || !body.reason.trim() || body.reason.trim().length > 500 ||
+      typeof body.transactionKey !== "string" || !/^[a-f0-9-]{16,64}$/i.test(body.transactionKey)) {
+      sendError(response, 400, "Enter a positive refund amount, a required reason, and a valid request key.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      const order = store.orders.find((candidate) => candidate.id === refundMatch[1]);
+      if (!order) return { error: "Order not found.", statusCode: 404 };
+      const loyalty = loyaltyCore.ensureLoyalty(store);
+      const previous = loyalty.transactions.find((entry) =>
+        entry.idempotencyKey === `refund:${body.transactionKey}`,
+      );
+      if (previous) {
+        if (previous.orderId !== order.id || previous.amountCents !== refundCents ||
+          previous.reason !== body.reason.trim()) {
+          return { error: "This refund request key has already been used with different details.", statusCode: 409 };
+        }
+        return { transaction: previous, refundedAmount: (order.loyaltyRefundedCents || 0) / 100 };
+      }
+      const available = Math.round((order.eligibleItemsAmount || 0) * 100) -
+        (order.loyaltyRefundedCents || 0);
+      if (refundCents > available) {
+        return { error: "Refund exceeds the remaining eligible item amount for this order.", statusCode: 409 };
+      }
+      const transaction = loyaltyCore.reverseOrder(store, {
+        order,
+        amountCents: refundCents,
+        reason: body.reason,
+        actorId: admin.id,
+        transactionKey: body.transactionKey,
+        reverseReward: refundCents === available,
+      });
+      if (!(order.refundHistory || []).some((entry) => entry.transactionKey === body.transactionKey)) {
+        order.refundHistory = [...(order.refundHistory || []), {
+          amountCents: refundCents,
+          reason: body.reason.trim(),
+          actorId: admin.id,
+          transactionKey: body.transactionKey,
+          createdAt: new Date().toISOString(),
+        }];
+      }
+      return { transaction, refundedAmount: (order.loyaltyRefundedCents || 0) / 100 };
+    });
+    if (result.error) {
+      sendError(response, result.statusCode, result.error);
+      return;
+    }
+    jsonResponse(response, 200, result);
+    return;
+  }
+
   const orderMatch = pathname.match(/^\/api\/admin\/orders\/([A-F0-9]{16})$/);
   if (orderMatch && request.method === "PATCH") {
     if (!(await requireRole(request, response, "admin"))) return;
@@ -2360,20 +2752,25 @@ async function handleRequest(request, response) {
       sendError(response, 400, "Choose a valid order status.");
       return;
     }
-    if (body.paymentStatus !== undefined && !["pending", "paid", "rejected"].includes(body.paymentStatus)) {
+    if (body.paymentStatus !== undefined &&
+      !["pending", "pending_at_counter", "paid", "rejected"].includes(body.paymentStatus)) {
       sendError(response, 400, "Choose a valid payment status.");
       return;
     }
-    if (body.action !== undefined && !["verify", "reject"].includes(body.action)) {
+    if (body.action !== undefined && !["verify", "reject", "mark_paid"].includes(body.action)) {
       sendError(response, 400, "Choose a valid payment action.");
       return;
     }
     const result = await updateStore((store) => {
       const order = store.orders.find((candidate) => candidate.id === orderMatch[1]);
       if (!order) return { error: "Order not found.", statusCode: 404 };
+      const wasCancelled = order.status === "cancelled";
       if (body.action === "verify") {
         order.paymentStatus = "paid";
         order.status = "preparing";
+        order.verifiedAt = new Date().toISOString();
+      } else if (body.action === "mark_paid") {
+        order.paymentStatus = "paid";
         order.verifiedAt = new Date().toISOString();
       } else if (body.action === "reject") {
         order.paymentStatus = "rejected";
@@ -2381,6 +2778,39 @@ async function handleRequest(request, response) {
       }
       if (body.status !== undefined) order.status = body.status;
       if (body.paymentStatus !== undefined) order.paymentStatus = body.paymentStatus;
+      if (order.paymentStatus === "paid" && order.status === "completed") {
+        loyaltyCore.earnOrder(store, {
+          userId: order.customerId,
+          orderId: order.id,
+          orderType: ({
+            dine_in: "Dine-in",
+            takeout: "Takeout",
+            delivery: "Delivery",
+            advance: "Advance order/reservation",
+          })[order.orderMode] || order.orderMode,
+          eligibleSpendCents: Math.round(
+            (order.eligibleItemsAmount ?? order.total) * 100,
+          ),
+          earnedAt: new Date(),
+        });
+      }
+      if (order.status === "cancelled" && !wasCancelled) {
+        const earn = loyaltyCore.ensureLoyalty(store).transactions.find((entry) =>
+          entry.idempotencyKey === `order-earn:${order.id}`,
+        );
+        const refundCents = earn
+          ? Math.max(0, earn.eligibleSpendCents - (order.loyaltyRefundedCents || 0))
+          : 0;
+        if (refundCents > 0 || order.loyaltyRewardRedemptionId) {
+          loyaltyCore.reverseOrder(store, {
+            order,
+            amountCents: refundCents,
+            reason: "Order cancelled or refunded.",
+            actorId: "system",
+            reverseReward: true,
+          });
+        }
+      }
       return { order: publicOrder(order, true) };
     });
     if (result.error) {

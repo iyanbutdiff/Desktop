@@ -18,6 +18,16 @@ The admin dashboard separates overview, orders, menu, delivery availability, ann
 
 The Special Items page lists admin-managed products with descriptions, prices, and a scheduled sale start time. Items can be published, hidden, updated, or deleted; published items are labeled as upcoming until their sale start time.
 
+## Suarez Farms Carabao Stars
+
+The public **Loyalty Program** page uses a dedicated Carabao Stars emblem and explains membership, eligible earning, carryover, reward tiers, exclusions, and per-batch expiry. Customer registration requires a unique Philippine mobile number, full name, and password; email is optional. Customers can sign in with their email or mobile number and view **MY CARABAO STARS**, including the available balance, carryover progress, batch expiry dates, rewards, mug claim status, and a reference-coded transaction history.
+
+Eligible food and beverage spend earns one Star per ₱200. Delivery/packaging fees and redeemed discount amounts are excluded. Stars post only after an order is both marked paid and completed. In the admin workspace, staff can verify cash payments and complete orders; the Carabao Stars member page also has a cashier POS form for completed/paid in-store or advance orders. Both order paths are idempotent. Cancellation and eligible-amount refund actions reverse Stars and recalculate later earnings that depended on the refunded carryover. Manual additions/deductions require a reason and are audit logged. Mug redemptions deduct Stars immediately and the admin tracks fulfillment.
+
+The existing application store remains the source of truth: SQLite transactions are used locally, while the Supabase deployment uses a revision-checked RPC that commits the application state and its normalized loyalty-table projection atomically. Program changes are versioned and applied prospectively; each batch snapshots its earning threshold and expiration period.
+
+Run the loyalty checks with `npm test`.
+
 For automatic delivery-route distances, the server uses `GOOGLE_MAPS_API_KEY` for Google Maps Routes API when configured, then falls back to the free OpenStreetMap Nominatim geocoder and OSRM routing service if Google is unavailable or has no route. No key is required for this fallback. The customer can share their browser location or enter an address; the server calculates a driving distance from Suarez Farms, Naujan, Oriental Mindoro 5204, and checkout always provides a Google Maps directions link. The checkout identifies the distance source and allows manual one-way KM entry if both route providers fail. Public OpenStreetMap services are community-operated and best-effort, not a guaranteed production SLA; requests are rate-limited and results are cached in the current browser session. Keep any Google key server-side and restrict it to the Routes API. The older Distance Matrix API is in Legacy status and is no longer available to new Google Cloud projects.
 
 Guests can follow orders placed in the current browser session using a random tracking token; GCash reference lookup remains available. Account holders can browse order history and reorder. Admins can review payment references and optional receipt uploads, verify and prepare, reject/cancel, update order status, search/filter orders, view summary KPIs, and manage menu availability and prices. The admin dashboard refreshes incoming orders automatically while open.
@@ -27,10 +37,11 @@ Guests can follow orders placed in the current browser session using a random tr
 The Vercel deployment uses Supabase instead of local SQLite. The app persists its store state in the `suarez_farms_state` table, uploads menu photos and the GCash QR image to the public `suarez-farms-public` bucket, and keeps payment receipts in the private `suarez-farms-private` bucket. Customer and admin sessions are stored as hashed tokens in Supabase so they continue working across serverless invocations.
 
 1. Create a Supabase project.
-2. In the Supabase **SQL Editor**, run the contents of `supabase-schema.sql`.
+2. In the Supabase **SQL Editor**, run `supabase-schema.sql`, then run `supabase-loyalty.sql`. The second migration adds the normalized loyalty ledger, service-role-only row security, and transactional RPCs used to atomically save application state and its loyalty projection.
 3. In the Vercel project settings, set **Root Directory** to `suarez-farms-info-system` and the production branch to `master`. `vercel.json` forces the **Other** framework preset and builds the static site into `dist`; leave the dashboard's Build Command and Output Directory unset so the config takes effect.
 4. Add these Vercel **Environment Variables** for Production:
    - `SUPABASE_URL`: the project URL from Supabase **Project Settings → API**.
+   - `SUPABASE_ANON_KEY`: optional for future client-side Supabase Auth integrations. The current storefront does not use it.
    - `SUPABASE_SERVICE_ROLE_KEY`: the service-role key from that page. Keep it server-only; never add it to browser code or commit it.
    - `ADMIN_PASSWORD`: a new, strong admin password.
    - Optionally set `ADMIN_USERNAME` (defaults to `adminsuarez`), `GCASH_MERCHANT_NAME`, `GCASH_MERCHANT_NUMBER`, and `GOOGLE_MAPS_API_KEY`.
@@ -39,3 +50,5 @@ The Vercel deployment uses Supabase instead of local SQLite. The app persists it
 The one-time reset removes the old seeded menu and only the two known demonstration orders; other customer orders and accounts are preserved. Configure the shop's GCash number and QR code in the admin dashboard before checkout.
 
 For local development without Supabase variables, the existing SQLite-backed local mode remains available. Image uploads in Supabase mode use short-lived signed URLs so 5 MB images do not exceed Vercel's function request-body limit. Do not rely on local files or SQLite for Vercel production data.
+
+Loyalty defaults are ₱200 per Star, 12 months per earning batch, and 350 Stars for the Personalized Suarez Farms Mug. Admins can update the earning threshold, expiry period, mug settings, reward tiers, availability, descriptions, and image URLs under **Store management → Loyalty settings**. Changes apply to future batches and do not rewrite historical transactions.

@@ -50,6 +50,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const accountOrderHistory = document.getElementById("account-order-history");
   const customerOrders = document.getElementById("customer-orders");
   const adminDashboard = document.getElementById("admin-dashboard");
+  const loyaltyMemberDashboard = document.getElementById("loyalty-member-dashboard");
+  const loyaltyMembershipRegister = document.getElementById("loyalty-membership-register");
+  const loyaltyMembershipForm = document.getElementById("loyalty-membership-form");
+  const loyaltyDashboardContent = document.getElementById("loyalty-dashboard-content");
+  const loyaltyMessage = document.getElementById("loyalty-message");
+  const loyaltyCheckoutVoucher = document.getElementById("loyalty-checkout-voucher");
+  const loyaltyDiscountSelect = document.getElementById("loyalty-discount-select");
+  const loyaltyAdminMembers = document.getElementById("loyalty-admin-members");
+  const loyaltyAdminMessage = document.getElementById("loyalty-admin-message");
+  const loyaltySettingsMessage = document.getElementById("loyalty-settings-message");
+  const loyaltyRewardSettings = document.getElementById("loyalty-reward-settings");
   const appNotifications = document.getElementById("app-notifications");
   const adminPageNavigation = document.getElementById("admin-page-navigation");
   const adminKpis = {
@@ -74,6 +85,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const gcashQrPreview = document.getElementById("gcash-qr-preview");
 
   let currentUser = null;
+  let customerLoyaltyDashboard = null;
+  let loyaltyAdminMemberCache = [];
+  let loyaltyAdminSettings = null;
   let activePage = "overview";
   let menu = [];
   let cart = new Map();
@@ -140,6 +154,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const money = (amount) =>
     new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(amount);
+
+  const loyaltyRequestKey = () => window.crypto && typeof window.crypto.randomUUID === "function"
+    ? window.crypto.randomUUID()
+    : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 18)}`;
 
   async function api(url, options = {}) {
     const response = await fetch(url, {
@@ -249,9 +267,15 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("name-label").hidden = isAdmin || !isRegistering;
     document.getElementById("auth-name").hidden = isAdmin || !isRegistering;
     document.getElementById("auth-name").required = !isAdmin && isRegistering;
+    document.getElementById("mobile-label").hidden = isAdmin || !isRegistering;
+    document.getElementById("auth-mobile").hidden = isAdmin || !isRegistering;
+    document.getElementById("auth-mobile").required = !isAdmin && isRegistering;
     document.getElementById("email-label").hidden = isAdmin;
     document.getElementById("auth-email").hidden = isAdmin;
-    document.getElementById("auth-email").required = !isAdmin;
+    document.getElementById("auth-email").required = !isAdmin && !isRegistering;
+    document.getElementById("auth-email").placeholder = isRegistering
+      ? "Optional email address"
+      : "Email or mobile number";
     document.getElementById("username-label").hidden = !isAdmin;
     document.getElementById("auth-username").hidden = !isAdmin;
     document.getElementById("auth-username").required = isAdmin;
@@ -275,7 +299,9 @@ document.addEventListener("DOMContentLoaded", () => {
     setAuthRole(role);
     authMessage.textContent = "";
     window.location.hash = "login";
-    document.getElementById(role === "admin" ? "auth-username" : "auth-email").focus();
+    document.getElementById(role === "admin"
+      ? "auth-username"
+      : isRegistering ? "auth-mobile" : "auth-email").focus();
   }
 
   function showPage() {
@@ -429,10 +455,37 @@ document.addEventListener("DOMContentLoaded", () => {
     return {};
   }
 
+  function selectedLoyaltyDiscountCents(itemsTotalCents = cartItemsTotalCents()) {
+    if (!customerLoyaltyDashboard || !loyaltyDiscountSelect.value) return 0;
+    const redemption = customerLoyaltyDashboard.redemptions.find((entry) =>
+      entry.id === loyaltyDiscountSelect.value && entry.rewardType === "discount" &&
+      entry.status === "issued",
+    );
+    return redemption
+      ? Math.min(itemsTotalCents, Math.round(redemption.discountAmount * 100))
+      : 0;
+  }
+
+  function renderLoyaltyCheckoutVouchers() {
+    const hadSelection = loyaltyDiscountSelect.value;
+    const vouchers = customerLoyaltyDashboard?.redemptions.filter((entry) =>
+      entry.rewardType === "discount" && entry.status === "issued",
+    ) || [];
+    loyaltyCheckoutVoucher.hidden = currentUser?.role !== "customer" || !vouchers.length;
+    loyaltyDiscountSelect.innerHTML = `<option value="">Do not use a reward</option>${vouchers.map((entry) => `
+      <option value="${escapeHtml(entry.id)}">${escapeHtml(entry.rewardName)} · ${money(entry.discountAmount)}</option>
+    `).join("")}`;
+    if (vouchers.some((entry) => entry.id === hadSelection)) loyaltyDiscountSelect.value = hadSelection;
+  }
+
   function renderCheckoutBreakdown() {
     const itemsCents = cartItemsTotalCents();
+    const discountCents = selectedLoyaltyDiscountCents(itemsCents);
     const charges = orderModeCharges();
     const chargeLines = [];
+    if (discountCents > 0) {
+      chargeLines.push(`<p><span>Carabao Stars discount</span><strong>−${money(discountCents / 100)}</strong></p>`);
+    }
     if (selectedOrderMode === "takeout") {
       chargeLines.push(`<p><span>Utensils</span><strong>${money(charges.utensils / 100)}</strong></p>`);
       chargeLines.push(`<p><span>Meal boxes × ${charges.mealBoxCount}</span><strong>${money(charges.boxes / 100)}</strong></p>`);
@@ -451,7 +504,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const extrasCents = selectedOrderMode === "takeout"
       ? charges.utensils + charges.boxes
       : selectedOrderMode === "delivery" ? charges.fee : 0;
-    const total = money((itemsCents + extrasCents) / 100);
+    const total = money((itemsCents - discountCents + extrasCents) / 100);
     const content = `<p><span>Items</span><strong>${money(itemsCents / 100)}</strong></p>${chargeLines.join("")}<p class="checkout-breakdown-total"><span>Total</span><strong>${total}</strong></p>`;
     checkoutBreakdown.innerHTML = content;
     const paymentAmount = document.getElementById("payment-amount");
@@ -467,6 +520,11 @@ document.addEventListener("DOMContentLoaded", () => {
       adminDashboard.hidden = true;
       customerStorefront.hidden = false;
       accountOrderHistory.hidden = true;
+      loyaltyMemberDashboard.hidden = true;
+      loyaltyMembershipRegister.hidden = true;
+      customerLoyaltyDashboard = null;
+      renderLoyaltyCheckoutVouchers();
+      document.getElementById("loyalty-join-button").textContent = "Join Carabao Stars";
       guestCustomerFields.hidden = false;
       document.getElementById("guest-customer-name").required = true;
       document.getElementById("guest-customer-email").required = true;
@@ -483,6 +541,14 @@ document.addEventListener("DOMContentLoaded", () => {
     customerStorefront.hidden = isAdmin;
     accountOrderHistory.hidden = isAdmin;
     guestCustomerFields.hidden = true;
+    loyaltyMemberDashboard.hidden = isAdmin;
+    loyaltyMembershipRegister.hidden = true;
+    if (isAdmin) {
+      customerLoyaltyDashboard = null;
+      renderLoyaltyCheckoutVouchers();
+    } else {
+      document.getElementById("loyalty-join-button").textContent = "View MY CARABAO STARS";
+    }
     document.getElementById("guest-customer-name").required = false;
     document.getElementById("guest-customer-email").required = false;
     checkoutHelp.textContent = "Your order will be saved as Pending Verification until the shop confirms payment.";
@@ -491,6 +557,18 @@ document.addEventListener("DOMContentLoaded", () => {
       loadAdminData().catch((error) => showStoreMessage(error.message, true));
     } else {
       loadCustomerOrders().catch((error) => showStoreMessage(error.message, true));
+      loadCustomerLoyalty().catch((error) => {
+        loyaltyMemberDashboard.hidden = true;
+        if (error.message.includes("No Carabao Stars membership")) {
+          loyaltyMembershipRegister.hidden = false;
+          document.getElementById("loyalty-register-name").value = currentUser.name || "";
+          document.getElementById("loyalty-register-mobile").value = currentUser.mobileNumber || "";
+          document.getElementById("loyalty-register-email").value = currentUser.email || "";
+          loyaltyMessage.textContent = "";
+        } else {
+          loyaltyMessage.textContent = error.message;
+        }
+      });
     }
   }
 
@@ -793,6 +871,9 @@ document.addEventListener("DOMContentLoaded", () => {
       : order.orderMode === "delivery"
         ? `<span>Delivery: ${Number(order.distanceKm).toFixed(1)} KM one way · ${money(order.deliveryFee)} · ${escapeHtml(order.distanceSource || "Manual KM entry")}${order.deliveryAddress ? ` · ${escapeHtml(order.deliveryAddress)}` : ""}</span>`
         : "";
+    const loyaltyDiscountLine = order.loyaltyDiscountAmount > 0
+      ? `<span>Carabao Stars discount: −${money(order.loyaltyDiscountAmount)}</span>`
+      : "";
     const statusLabels = {
       pending_verification: "Pending Verification",
       received: "Received",
@@ -807,6 +888,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ? `<button class="primary-btn verify-order" type="button" data-order-id="${escapeHtml(order.id)}">Verify &amp; Prepare</button>
            <button class="secondary-btn reject-order" type="button" data-order-id="${escapeHtml(order.id)}">Reject / Cancel</button>`
         : `<label class="sr-only" for="status-${escapeHtml(order.id)}">Order status</label>
+           ${order.paymentStatus === "pending_at_counter" ? `<button class="primary-btn mark-order-paid" type="button" data-order-id="${escapeHtml(order.id)}">Mark paid</button>` : ""}
            <select id="status-${escapeHtml(order.id)}" class="order-status" data-order-id="${escapeHtml(order.id)}">
              ${statusOptions.map((status) => `<option value="${status}" ${order.status === status ? "selected" : ""}>${escapeHtml(statusLabels[status])}</option>`).join("")}
            </select>
@@ -818,7 +900,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <td>${escapeHtml(order.paymentMethod === "gcash" ? "GCash" : "Cash at counter")}<span>${reference}</span><span class="payment-detail">${escapeHtml(paymentStatusLabels[order.paymentStatus] || order.paymentStatus)}</span>
           ${order.receiptAvailable ? `<a href="/api/admin/orders/${encodeURIComponent(order.id)}/receipt" target="_blank" rel="noreferrer"><img class="admin-receipt-preview" src="/api/admin/orders/${encodeURIComponent(order.id)}/receipt" alt="Payment receipt for order ${escapeHtml(order.id)}" loading="lazy" /></a>` : ""}
         </td>
-        <td><span class="order-badge">${escapeHtml(statusLabels[order.status] || order.status)}</span><div class="order-actions">${action}</div></td>
+        <td><span class="order-badge">${escapeHtml(statusLabels[order.status] || order.status)}</span><div class="order-actions">${action}${order.eligibleItemsAmount > (order.loyaltyRefundedCents || 0) / 100 ? `<button class="secondary-btn refund-order" type="button" data-order-id="${escapeHtml(order.id)}">Record eligible-item refund</button>` : ""}</div></td>
       </tr>`;
     }
 
@@ -829,6 +911,7 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>
       <ul>${lines}</ul>
       ${chargeLines ? `<div class="order-charge-lines">${chargeLines}</div>` : ""}
+      ${loyaltyDiscountLine ? `<div class="order-charge-lines">${loyaltyDiscountLine}</div>` : ""}
       <p class="order-total"><span>Total</span><strong>${money(order.total)}</strong></p>
       <p class="payment-detail"><strong>Payment:</strong> ${escapeHtml(paymentStatusLabels[order.paymentStatus] || order.paymentStatus)}${order.paymentMethod === "gcash" ? ` · GCash reference: ${reference}` : ""}</p>
       <button class="secondary-btn print-order-receipt" type="button" data-order-id="${escapeHtml(order.id)}">Print receipt</button>
@@ -1009,6 +1092,118 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("gcash-merchant-number").value = paymentConfig.merchantNumber || "";
     gcashQrPreview.src = paymentConfig.qrImageUrl || "";
     gcashQrPreview.hidden = !paymentConfig.qrImageUrl;
+    await loadLoyaltyAdminData();
+  }
+
+  function renderLoyaltyAdminMembers(members) {
+    loyaltyAdminMemberCache = members;
+    loyaltyAdminMembers.innerHTML = members.length ? members.map((member) => `
+      <article class="loyalty-admin-member-card">
+        <div class="loyalty-admin-member">
+          <div><strong>${escapeHtml(member.fullName)}</strong><small>${escapeHtml(member.membershipId)} · +${escapeHtml(member.mobileNumber)}</small><small>${escapeHtml(member.email || "No email address")} · Joined ${escapeHtml(formatDate(member.createdAt))}</small></div>
+          <strong>${member.balance} Stars</strong>
+        </div>
+        <details>
+          <summary>View Star batches, redemption claims, and audit history</summary>
+          <h5>Star batches</h5>
+          ${(member.batches || []).length ? member.batches.map((batch) => `<p>${batch.initialStars} issued · ${batch.remainingStars} remaining · expires ${escapeHtml(formatDate(batch.expiresAt))} · ${escapeHtml(batch.referenceCode)}</p>`).join("") : "<p>No batches recorded.</p>"}
+          <h5>Reward and mug claims</h5>
+          ${(member.redemptions || []).length ? member.redemptions.map((entry) => `
+            <div class="loyalty-history-row">
+              <div><strong>${escapeHtml(entry.rewardName)}</strong><small>${escapeHtml(entry.referenceCode)} · ${escapeHtml(formatDate(entry.createdAt))} · ${entry.starsDeducted} Stars</small></div>
+              ${entry.rewardType === "mug" ? `<label>Fulfillment <select class="loyalty-fulfillment-select" data-redemption-id="${escapeHtml(entry.id)}">${["pending", "in_production", "ready", "claimed"].map((status) => `<option value="${status}" ${entry.fulfillmentStatus === status ? "selected" : ""}>${escapeHtml(status.replaceAll("_", " "))}</option>`).join("")}</select></label><button class="secondary-btn save-loyalty-fulfillment" data-redemption-id="${escapeHtml(entry.id)}" type="button">Update</button>` : `<small>Status: ${escapeHtml(entry.status)}</small>`}
+            </div>
+          `).join("") : "<p>No rewards redeemed.</p>"}
+          <h5>Audit history</h5>
+          <div class="loyalty-report-history">${(member.transactions || []).map((entry) => `
+            <article class="loyalty-history-row"><div><strong>${escapeHtml(entry.type.replaceAll("_", " "))} · ${entry.starsDelta > 0 ? "+" : ""}${entry.starsDelta} Stars</strong><small>${escapeHtml(entry.referenceCode)} · ${escapeHtml(formatDate(entry.createdAt))}</small><small>${escapeHtml(entry.reason || "")}${entry.actorId ? ` · Staff ${escapeHtml(entry.actorId)}` : ""}${entry.orderId ? ` · ${escapeHtml(entry.orderId)}` : ""}</small></div></article>
+          `).join("")}</div>
+        </details>
+      </article>
+    `).join("") : `<p class="empty-state">No members match this search.</p>`;
+  }
+
+  async function loadLoyaltyAdminMembers() {
+    const query = document.getElementById("loyalty-member-search").value.trim();
+    const result = await api(`/api/admin/loyalty/members${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+    renderLoyaltyAdminMembers(result.members);
+  }
+
+  function renderLoyaltyRewardSettings(rewards) {
+    loyaltyRewardSettings.innerHTML = rewards.map((reward, index) => `
+      <article class="loyalty-reward-editor" data-reward-editor data-id="${escapeHtml(reward.id)}">
+        <label>Name<input data-reward-field="name" maxlength="100" value="${escapeHtml(reward.name)}" required /></label>
+        <label>Reward type<select data-reward-field="type"><option value="discount" ${reward.type === "discount" ? "selected" : ""}>Discount</option><option value="mug" ${reward.type === "mug" ? "selected" : ""}>Mug</option></select></label>
+        <label>Required Stars<input data-reward-field="stars" type="number" min="1" max="100000" value="${reward.stars}" required /></label>
+        <label>Discount amount (₱)<input data-reward-field="amount" type="number" min="0" max="100000" step="0.01" value="${reward.amount}" /></label>
+        <label>Description<input data-reward-field="description" maxlength="500" value="${escapeHtml(reward.description)}" required /></label>
+        <label>Image URL<input data-reward-field="imageUrl" maxlength="500" value="${escapeHtml(reward.imageUrl || "")}" /></label>
+        ${reward.imageUrl ? `<img class="loyalty-reward-image" src="${escapeHtml(reward.imageUrl)}" alt="Reward image preview" loading="lazy" />` : ""}
+        <label><input data-reward-field="available" type="checkbox" ${reward.available ? "checked" : ""} /> Available to members</label>
+        <button class="secondary-btn remove-loyalty-reward" type="button" data-index="${index}">Remove tier</button>
+      </article>
+    `).join("");
+  }
+
+  async function loadLoyaltySettings() {
+    const result = await api("/api/admin/loyalty/settings");
+    loyaltyAdminSettings = result.settings;
+    document.getElementById("loyalty-star-unit").value = result.settings.starUnitAmount;
+    document.getElementById("loyalty-expiration-months").value = result.settings.expirationMonths;
+    document.getElementById("loyalty-mug-stars").value = result.settings.mugRequiredStars;
+    document.getElementById("loyalty-mug-cost").value = result.settings.mugProductionCost;
+    renderLoyaltyRewardSettings(result.settings.rewards);
+  }
+
+  async function loadLoyaltyReport() {
+    const params = new URLSearchParams();
+    let from = document.getElementById("loyalty-report-from").value;
+    let to = document.getElementById("loyalty-report-to").value;
+    const month = document.getElementById("loyalty-report-month").value;
+    const year = document.getElementById("loyalty-report-year").value;
+    if (month) {
+      const [selectedYear, selectedMonth] = month.split("-").map(Number);
+      from = `${month}-01`;
+      to = new Date(Date.UTC(selectedYear, selectedMonth, 0)).toISOString().slice(0, 10);
+    } else if (year) {
+      from = `${year}-01-01`;
+      to = `${year}-12-31`;
+    }
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    const result = await api(`/api/admin/loyalty/reports${params.size ? `?${params}` : ""}`);
+    const cards = [
+      ["Registered members", result.registeredMembers],
+      ["Stars earned", result.starsEarned],
+      ["Stars redeemed", result.starsRedeemed],
+      ["Outstanding Stars", result.outstandingStars],
+      ["Discounts redeemed", money(result.discountsRedeemed)],
+      ["Mugs claimed", result.mugsClaimed],
+      ["Estimated outstanding reward value", money(result.estimatedOutstandingRewardValue)],
+    ];
+    document.getElementById("loyalty-report-summary").innerHTML = cards.map(([label, value]) => `
+      <article><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></article>
+    `).join("");
+    const entries = [
+      ...result.transactions.map((entry) => ({ ...entry, recordType: "Star transaction" })),
+      ...result.redemptions.map((entry) => ({ ...entry, recordType: "Reward redemption" })),
+    ].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    document.getElementById("loyalty-report-history").innerHTML = entries.length ? `
+      <div class="loyalty-table-wrap"><table class="loyalty-history-table">
+        <thead><tr><th>Date</th><th>Activity</th><th>Reference</th><th>Stars / value</th><th>Reason / status</th></tr></thead>
+        <tbody>${entries.map((entry) => `
+          <tr><td>${escapeHtml(formatDate(entry.createdAt))}</td><td>${escapeHtml(entry.recordType)} · ${escapeHtml(entry.type || entry.rewardName)}</td><td>${escapeHtml(entry.referenceCode)}</td><td>${entry.starsDelta === undefined ? `−${entry.starsDeducted} Stars · ${money(entry.discountAmount || 0)}` : `${entry.starsDelta > 0 ? "+" : ""}${entry.starsDelta} Stars`}</td><td>${escapeHtml(entry.reason || entry.status || "")}</td></tr>
+        `).join("")}</tbody>
+      </table></div>
+    ` : `<p class="empty-state">No loyalty activity is recorded for this period.</p>`;
+  }
+
+  async function loadLoyaltyAdminData() {
+    await Promise.all([
+      loadLoyaltyAdminMembers(),
+      loadLoyaltySettings(),
+      loadLoyaltyReport(),
+    ]);
   }
 
   async function fetchAdminOrders() {
@@ -1042,6 +1237,58 @@ document.addEventListener("DOMContentLoaded", () => {
     customerOrders.innerHTML = result.orders.length
       ? result.orders.map((order) => renderOrder(order, false)).join("")
       : `<p class="empty-state">You have not placed an order yet.</p>`;
+  }
+
+  function renderLoyaltyDashboard(data) {
+    customerLoyaltyDashboard = data;
+    loyaltyMemberDashboard.hidden = false;
+    document.getElementById("loyalty-membership-id").textContent = data.member.membershipId;
+    const unit = data.settings.starUnitAmount;
+    const progress = unit > 0 ? Math.min(100, data.progressCents / (unit * 100) * 100) : 0;
+    const rewardRows = data.rewards.filter((reward) => reward.available).map((reward) => `
+      <article class="loyalty-reward-row">
+        <div>${reward.imageUrl ? `<img class="loyalty-reward-image" src="${escapeHtml(reward.imageUrl)}" alt="" loading="lazy" />` : ""}<strong>${escapeHtml(reward.name)}</strong><small>${reward.stars} Stars · ${escapeHtml(reward.description)}</small></div>
+        <button class="secondary-btn loyalty-redeem-button" type="button" data-reward-id="${escapeHtml(reward.id)}" ${data.balance < reward.stars ? "disabled" : ""}>Redeem</button>
+      </article>
+    `).join("");
+    const batchRows = data.batches.length ? data.batches.map((batch) => `
+      <article class="loyalty-batch-row">
+        <div><strong>${batch.remainingStars} Stars remaining</strong><small>${escapeHtml(batch.referenceCode)} · Earned ${escapeHtml(formatDate(batch.earnedAt))}</small></div>
+        <small>Expires ${escapeHtml(formatDate(batch.expiresAt))}</small>
+      </article>
+    `).join("") : `<p class="empty-state">No unexpired Star batches yet.</p>`;
+    const transactionRows = data.transactions.length ? data.transactions.map((transaction) => `
+      <article class="loyalty-history-row">
+        <div><strong>${escapeHtml(transaction.type.replaceAll("_", " "))}</strong><small>${escapeHtml(transaction.reason || transaction.orderType || "")} · ${escapeHtml(formatDate(transaction.createdAt))}</small><small>Ref ${escapeHtml(transaction.referenceCode)}${transaction.orderId ? ` · Order ${escapeHtml(transaction.orderId)}` : ""}</small></div>
+        <strong class="${transaction.starsDelta >= 0 ? "positive" : "negative"}">${transaction.starsDelta > 0 ? "+" : ""}${transaction.starsDelta} Stars</strong>
+      </article>
+    `).join("") : `<p class="empty-state">Your Star history will appear here.</p>`;
+    const redemptionRows = data.redemptions.length ? data.redemptions.map((entry) => `
+      <article class="loyalty-history-row">
+        <div><strong>${escapeHtml(entry.rewardName)}</strong><small>${escapeHtml(entry.referenceCode)} · ${escapeHtml(formatDate(entry.createdAt))}</small><small>Status: ${escapeHtml(entry.rewardType === "mug" ? entry.fulfillmentStatus.replaceAll("_", " ") : entry.status)}</small></div>
+        <strong>−${entry.starsDeducted} Stars</strong>
+      </article>
+    `).join("") : `<p class="empty-state">No rewards redeemed yet.</p>`;
+    loyaltyDashboardContent.innerHTML = `
+      <div class="loyalty-dashboard-stats">
+        <article><span>Available Carabao Stars</span><strong>${data.balance}</strong></article>
+        <article><span>Purchase progress to next Star</span><strong>${money(data.progressCents / 100)} / ${money(unit)}</strong></article>
+      </div>
+      <div class="loyalty-progress-track" role="progressbar" aria-label="Progress toward your next Star" aria-valuenow="${Math.round(progress)}" aria-valuemin="0" aria-valuemax="100"><span style="width:${progress}%"></span></div>
+      <h4>Available rewards</h4>
+      <div class="loyalty-reward-actions">${rewardRows || `<p class="empty-state">No rewards are currently available.</p>`}</div>
+      <h4>Star batch expiration</h4><div class="loyalty-batch-list">${batchRows}</div>
+      <h4>Redeemed rewards &amp; mug claims</h4><div class="loyalty-redemption-list">${redemptionRows}</div>
+      <h4>Star transaction history</h4><div class="loyalty-transaction-list">${transactionRows}</div>
+    `;
+    loyaltyMessage.textContent = "";
+    renderLoyaltyCheckoutVouchers();
+  }
+
+  async function loadCustomerLoyalty() {
+    if (currentUser?.role !== "customer") return;
+    const result = await api("/api/loyalty/me");
+    renderLoyaltyDashboard(result);
   }
 
   function reorder(order) {
@@ -1105,6 +1352,211 @@ document.addEventListener("DOMContentLoaded", () => {
     const button = event.target.closest("[data-admin-page-link]");
     if (button) showAdminPage(button.dataset.adminPageLink);
   });
+  document.getElementById("loyalty-join-button").addEventListener("click", () => {
+    if (currentUser?.role === "customer") {
+      if (!loyaltyMemberDashboard.hidden) {
+        loyaltyMemberDashboard.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        loadCustomerLoyalty().catch(() => {
+          loyaltyMembershipRegister.hidden = false;
+          loyaltyMembershipRegister.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+      return;
+    }
+    if (currentUser?.role === "admin") {
+      window.location.hash = "orders";
+      showAdminPage("loyalty-members");
+      return;
+    }
+    openAuth("customer", true);
+  });
+  loyaltyMembershipForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    const message = document.getElementById("loyalty-register-message");
+    button.disabled = true;
+    try {
+      const result = await api("/api/loyalty/register", {
+        method: "POST",
+        body: JSON.stringify({
+          fullName: document.getElementById("loyalty-register-name").value.trim(),
+          mobileNumber: document.getElementById("loyalty-register-mobile").value.trim(),
+          email: document.getElementById("loyalty-register-email").value.trim(),
+        }),
+      });
+      currentUser.name = result.member.fullName;
+      currentUser.mobileNumber = result.member.mobileNumber;
+      currentUser.email = result.member.email || currentUser.email;
+      loyaltyMembershipRegister.hidden = true;
+      await loadCustomerLoyalty();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  loyaltyDashboardContent.addEventListener("click", async (event) => {
+    const button = event.target.closest(".loyalty-redeem-button");
+    if (!button) return;
+    button.disabled = true;
+    try {
+      const result = await api("/api/loyalty/redeem", {
+        method: "POST",
+        body: JSON.stringify({
+          rewardId: button.dataset.rewardId,
+          transactionKey: loyaltyRequestKey(),
+        }),
+      });
+      loyaltyMessage.textContent = `${result.redemption.rewardName} redeemed. ${result.redemption.starsDeducted} Stars have been deducted.`;
+      await loadCustomerLoyalty();
+    } catch (error) {
+      loyaltyMessage.textContent = error.message;
+      button.disabled = false;
+    }
+  });
+  loyaltyDiscountSelect.addEventListener("change", renderCheckoutBreakdown);
+  let loyaltyMemberSearchTimer = null;
+  document.getElementById("loyalty-member-search").addEventListener("input", () => {
+    window.clearTimeout(loyaltyMemberSearchTimer);
+    loyaltyMemberSearchTimer = window.setTimeout(() => {
+      loadLoyaltyAdminMembers().catch((error) => {
+        loyaltyAdminMessage.textContent = error.message;
+      });
+    }, 250);
+  });
+  document.getElementById("loyalty-pos-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    button.disabled = true;
+    const message = document.getElementById("loyalty-pos-message");
+    try {
+      const result = await api("/api/admin/loyalty/pos-order", {
+        method: "POST",
+        body: JSON.stringify({
+          memberId: document.getElementById("loyalty-pos-member").value.trim(),
+          reference: document.getElementById("loyalty-pos-reference").value.trim(),
+          orderType: document.getElementById("loyalty-pos-type").value,
+          eligibleSpend: Number(document.getElementById("loyalty-pos-spend").value),
+          paymentConfirmed: document.getElementById("loyalty-pos-payment-confirmed").checked,
+          orderCompleted: document.getElementById("loyalty-pos-order-completed").checked,
+        }),
+      });
+      message.textContent = `${result.transaction.starsDelta} Stars credited · Ref ${result.transaction.referenceCode} · ${result.balance} Stars available.`;
+      await Promise.all([loadLoyaltyAdminMembers(), loadLoyaltyReport()]);
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.getElementById("loyalty-adjust-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    button.disabled = true;
+    loyaltyAdminMessage.textContent = "";
+    try {
+      const result = await api("/api/admin/loyalty/adjust", {
+        method: "POST",
+        body: JSON.stringify({
+          memberId: document.getElementById("loyalty-adjust-member").value.trim(),
+          starsDelta: Number(document.getElementById("loyalty-adjust-stars").value),
+          reason: document.getElementById("loyalty-adjust-reason").value.trim(),
+          transactionKey: loyaltyRequestKey(),
+        }),
+      });
+      loyaltyAdminMessage.textContent = `Adjustment saved · Ref ${result.transaction.referenceCode}.`;
+      event.currentTarget.reset();
+      await Promise.all([loadLoyaltyAdminMembers(), loadLoyaltyReport()]);
+    } catch (error) {
+      loyaltyAdminMessage.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.getElementById("loyalty-report-run").addEventListener("click", () => {
+    loadLoyaltyReport().catch((error) => {
+      document.getElementById("loyalty-report-history").textContent = error.message;
+    });
+  });
+  document.getElementById("loyalty-settings-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.currentTarget.querySelector('button[type="submit"]');
+    button.disabled = true;
+    loyaltySettingsMessage.textContent = "";
+    try {
+      const rewards = [...loyaltyRewardSettings.querySelectorAll("[data-reward-editor]")].map((editor) => {
+        const get = (field) => editor.querySelector(`[data-reward-field="${field}"]`);
+        return {
+          id: editor.dataset.id,
+          name: get("name").value.trim(),
+          type: get("type").value,
+          stars: Number(get("stars").value),
+          amount: Number(get("amount").value || 0),
+          description: get("description").value.trim(),
+          imageUrl: get("imageUrl").value.trim(),
+          available: get("available").checked,
+        };
+      });
+      const result = await api("/api/admin/loyalty/settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          starUnitAmount: Number(document.getElementById("loyalty-star-unit").value),
+          expirationMonths: Number(document.getElementById("loyalty-expiration-months").value),
+          mugRequiredStars: Number(document.getElementById("loyalty-mug-stars").value),
+          mugProductionCost: Number(document.getElementById("loyalty-mug-cost").value),
+          rewards,
+        }),
+      });
+      loyaltyAdminSettings = result.settings;
+      renderLoyaltyRewardSettings(result.settings.rewards);
+      loyaltySettingsMessage.textContent = "Settings saved. Updated rules apply to future earning batches only.";
+      await loadLoyaltyReport();
+    } catch (error) {
+      loyaltySettingsMessage.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  document.getElementById("loyalty-reward-settings").addEventListener("click", (event) => {
+    const button = event.target.closest(".remove-loyalty-reward");
+    if (!button) return;
+    const reward = loyaltyAdminSettings.rewards[Number(button.dataset.index)];
+    loyaltyAdminSettings.rewards.splice(Number(button.dataset.index), 1);
+    renderLoyaltyRewardSettings(loyaltyAdminSettings.rewards);
+    if (reward) loyaltySettingsMessage.textContent = `${reward.name} removed from the pending settings. Save to apply.`;
+  });
+  document.getElementById("loyalty-add-reward").addEventListener("click", () => {
+    if (!loyaltyAdminSettings) return;
+    loyaltyAdminSettings.rewards.push({
+      id: `reward-${loyaltyRequestKey().replaceAll("-", "").slice(0, 20)}`,
+      type: "discount",
+      stars: 20,
+      amount: 20,
+      name: "New reward",
+      description: "Describe this reward.",
+      imageUrl: "",
+      available: false,
+    });
+    renderLoyaltyRewardSettings(loyaltyAdminSettings.rewards);
+  });
+  loyaltyAdminMembers.addEventListener("click", async (event) => {
+    const button = event.target.closest(".save-loyalty-fulfillment");
+    if (!button) return;
+    const select = loyaltyAdminMembers.querySelector(`.loyalty-fulfillment-select[data-redemption-id="${button.dataset.redemptionId}"]`);
+    button.disabled = true;
+    try {
+      await api(`/api/admin/loyalty/redemptions/${encodeURIComponent(button.dataset.redemptionId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ fulfillmentStatus: select.value }),
+      });
+      await Promise.all([loadLoyaltyAdminMembers(), loadLoyaltyReport()]);
+      loyaltyAdminMessage.textContent = "Mug claim fulfillment updated.";
+    } catch (error) {
+      loyaltyAdminMessage.textContent = error.message;
+      button.disabled = false;
+    }
+  });
   document.getElementById("order-confirmation-close").addEventListener("click", () => {
     orderConfirmationDialog.close();
     checkoutForm.reset();
@@ -1158,7 +1610,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const payload = authRole === "admin"
       ? { role: "admin", username: form.get("username"), password: form.get("password") }
       : isRegistering
-        ? { name: form.get("name"), email: form.get("email"), password: form.get("password") }
+        ? {
+          name: form.get("name"),
+          mobileNumber: form.get("mobileNumber"),
+          email: form.get("email"),
+          password: form.get("password"),
+        }
         : { role: "customer", email: form.get("email"), password: form.get("password") };
 
     try {
@@ -1552,6 +2009,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (paymentMethod === "gcash") {
       payload.gcashReference = document.getElementById("gcash-reference").value.trim();
     }
+    if (loyaltyDiscountSelect.value) {
+      payload.rewardRedemptionId = loyaltyDiscountSelect.value;
+    }
     if (selectedOrderMode === "delivery") {
       payload.deliveryAddress = deliveryAddress.value.trim();
       payload.distanceKm = Number(deliveryDistance.value);
@@ -1581,6 +2041,7 @@ document.addEventListener("DOMContentLoaded", () => {
       showNotification(`Your order #${result.order.id} was placed successfully.`, "success");
       cart.clear();
       checkoutForm.reset();
+      loyaltyDiscountSelect.value = "";
       if (receiptPreviewUrl) URL.revokeObjectURL(receiptPreviewUrl);
       receiptPreviewUrl = null;
       receiptPreview.hidden = true;
@@ -1599,6 +2060,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <ul>${receiptItems}</ul>
         ${result.order.packaging ? `<p><span>Utensils</span><strong>${money(result.order.packaging.utensilsFee)}</strong></p><p><span>Meal boxes × ${result.order.packaging.mealBoxCount}</span><strong>${money(result.order.packaging.mealBoxFee)}</strong></p>${result.order.packaging.paperBag ? "<p><span>Packaging</span><strong>Paper bag included</strong></p>" : ""}` : ""}
         ${result.order.orderMode === "delivery" ? `<p><span>Delivery distance</span><strong>${Number(result.order.distanceKm).toFixed(2)} KM one way</strong></p><p><span>Distance source</span><strong>${escapeHtml(result.order.distanceSource || "Manual KM entry")}</strong></p><p><span>Delivery fee</span><strong>${money(result.order.deliveryFee)}</strong></p>` : ""}
+        ${result.order.loyaltyDiscountAmount ? `<p><span>Carabao Stars discount</span><strong>−${money(result.order.loyaltyDiscountAmount)}</strong></p>` : ""}
         <p class="order-total"><span>${paymentMethod === "gcash" ? "Total paid" : "Total due"}</span><strong>${money(result.order.total)}</strong></p>
       `;
       orderConfirmationMessage.textContent = paymentMethod === "gcash"
@@ -1611,6 +2073,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         loadCustomerOrders().catch((error) =>
           showStoreMessage(`Order #${result.order.id} was placed, but order history could not be refreshed: ${error.message}`, true));
+        loadCustomerLoyalty().catch((error) =>
+          showStoreMessage(`Order #${result.order.id} was placed, but loyalty balance could not be refreshed: ${error.message}`, true));
       }
     } catch (error) {
       checkoutMessage.textContent = error.message;
@@ -1779,15 +2243,40 @@ document.addEventListener("DOMContentLoaded", () => {
   adminOrders.addEventListener("click", async (event) => {
     const verifyButton = event.target.closest(".verify-order");
     const rejectButton = event.target.closest(".reject-order");
+    const markPaidButton = event.target.closest(".mark-order-paid");
     const statusButton = event.target.closest(".save-order-status");
-    if (!statusButton && !verifyButton && !rejectButton) return;
+    const refundButton = event.target.closest(".refund-order");
+    if (!statusButton && !verifyButton && !rejectButton && !markPaidButton && !refundButton) return;
 
-    const button = statusButton || verifyButton || rejectButton;
+    const button = statusButton || verifyButton || rejectButton || markPaidButton || refundButton;
     const orderId = button.dataset.orderId;
+    if (refundButton) {
+      const amount = window.prompt("Eligible food and beverage refund amount in pesos:");
+      if (amount === null) return;
+      const reason = window.prompt("Required refund reason:");
+      if (reason === null) return;
+      try {
+        await api(`/api/admin/orders/${orderId}/refund`, {
+          method: "POST",
+          body: JSON.stringify({
+            amount: Number(amount),
+            reason: reason.trim(),
+            transactionKey: loyaltyRequestKey(),
+          }),
+        });
+        await loadAdminData();
+        showStoreMessage("Refund recorded and corresponding loyalty Stars adjusted.");
+      } catch (error) {
+        showStoreMessage(error.message, true);
+      }
+      return;
+    }
     const payload = verifyButton
       ? { action: "verify" }
       : rejectButton
         ? { action: "reject" }
+        : markPaidButton
+          ? { action: "mark_paid" }
         : { status: document.getElementById(`status-${orderId}`).value };
     try {
       await api(`/api/admin/orders/${orderId}`, {
@@ -1795,7 +2284,7 @@ document.addEventListener("DOMContentLoaded", () => {
         body: JSON.stringify(payload),
       });
       await loadAdminData();
-      showStoreMessage(verifyButton ? "Payment verified. Order moved to Preparing." : rejectButton ? "Payment rejected and order cancelled." : "Order status updated.");
+      showStoreMessage(verifyButton ? "Payment verified. Order moved to Preparing." : rejectButton ? "Payment rejected and order cancelled." : markPaidButton ? "Counter payment marked as paid." : "Order status updated.");
     } catch (error) {
       showStoreMessage(error.message, true);
       showNotification(`Could not update order #${orderId}: ${error.message}`, "error");
