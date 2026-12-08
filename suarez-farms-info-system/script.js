@@ -86,6 +86,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let currentUser = null;
   let customerLoyaltyDashboard = null;
+  let customerLoyaltyNotificationMemberId = null;
+  let customerEarnedTransactionIds = new Set();
   let loyaltyAdminMemberCache = [];
   let loyaltyAdminSettings = null;
   let activePage = "overview";
@@ -1240,6 +1242,24 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function renderLoyaltyDashboard(data) {
+    const earningTransactions = data.transactions.filter((transaction) =>
+      transaction.type === "earn" && transaction.starsDelta > 0,
+    );
+    if (customerLoyaltyNotificationMemberId !== data.member.id) {
+      customerLoyaltyNotificationMemberId = data.member.id;
+      customerEarnedTransactionIds = new Set(earningTransactions.map((transaction) => transaction.id));
+    } else {
+      for (const transaction of earningTransactions) {
+        if (customerEarnedTransactionIds.has(transaction.id)) continue;
+        customerEarnedTransactionIds.add(transaction.id);
+        const starLabel = transaction.starsDelta === 1 ? "Carabao Star" : "Carabao Stars";
+        const orderLabel = transaction.orderId ? ` from order #${transaction.orderId}` : "";
+        showNotification(
+          `You earned ${transaction.starsDelta} ${starLabel}${orderLabel}.`,
+          "success",
+        );
+      }
+    }
     customerLoyaltyDashboard = data;
     loyaltyMemberDashboard.hidden = false;
     document.getElementById("loyalty-membership-id").textContent = data.member.membershipId;
@@ -2535,6 +2555,11 @@ document.addEventListener("DOMContentLoaded", () => {
         .catch((error) => showStoreMessage(error.message, true));
     } else if (currentUser?.role === "customer") {
       loadCustomerOrders().catch((error) => showStoreMessage(error.message, true));
+      loadCustomerLoyalty().catch((error) => {
+        if (!error.message.includes("No Carabao Stars membership")) {
+          showStoreMessage(error.message, true);
+        }
+      });
     }
     if (lastGuestOrder) {
       const lookupUrl = lastGuestTrackingToken
