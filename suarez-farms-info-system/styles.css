@@ -2739,7 +2739,10 @@ button.secondary-btn:hover,
   width: clamp(132px, 23vw, 210px);
   aspect-ratio: 1;
   margin-bottom: 20px;
+  border-radius: 50%;
   filter: drop-shadow(0 10px 24px rgba(30, 25, 10, 0.16));
+  object-fit: cover;
+  object-position: center;
 }
 
 .loyalty-hero .eyebrow {
