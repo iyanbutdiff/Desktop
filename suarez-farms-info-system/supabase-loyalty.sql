@@ -1,5 +1,3 @@
-create extension if not exists pgcrypto;
-
 create table if not exists public.loyalty_settings (
   id smallint primary key default 1 check (id = 1),
   star_unit_amount numeric(12,2) not null default 200 check (star_unit_amount > 0),
@@ -22,7 +20,7 @@ values (1, '[
 on conflict (id) do nothing;
 
 create table if not exists public.loyalty_members (
-  id text primary key default encode(gen_random_bytes(12), 'hex'),
+  id text primary key default pg_catalog.gen_random_uuid()::text,
   membership_id text not null unique,
   user_id text not null unique,
   full_name text not null,
@@ -34,7 +32,7 @@ create table if not exists public.loyalty_members (
 );
 
 create table if not exists public.star_batches (
-  id text primary key default encode(gen_random_bytes(12), 'hex'),
+  id text primary key default pg_catalog.gen_random_uuid()::text,
   member_id text not null references public.loyalty_members(id),
   earned_at timestamptz not null,
   expires_at timestamptz not null,
@@ -61,7 +59,7 @@ create index if not exists star_batches_active_expiration_idx
   where remaining_stars > 0;
 
 create table if not exists public.reward_redemptions (
-  id text primary key default encode(gen_random_bytes(12), 'hex'),
+  id text primary key default pg_catalog.gen_random_uuid()::text,
   member_id text not null references public.loyalty_members(id),
   reward_id text not null,
   reward_type text not null check (reward_type in ('discount', 'mug')),
@@ -83,7 +81,7 @@ create unique index if not exists loyalty_one_reward_per_order
   where order_id is not null and status not in ('cancelled', 'reversed');
 
 create table if not exists public.loyalty_transactions (
-  id text primary key default encode(gen_random_bytes(12), 'hex'),
+  id text primary key default pg_catalog.gen_random_uuid()::text,
   member_id text not null references public.loyalty_members(id),
   transaction_type text not null check (
     transaction_type in ('earn', 'redeem', 'manual_adjustment', 'reversal', 'expiration')
@@ -106,7 +104,7 @@ create index if not exists loyalty_transactions_order_idx
   on public.loyalty_transactions (order_id);
 
 create table if not exists public.loyalty_order_refunds (
-  id text primary key default encode(gen_random_bytes(12), 'hex'),
+  id text primary key default pg_catalog.gen_random_uuid()::text,
   member_id text not null references public.loyalty_members(id),
   order_id text not null,
   refunded_amount numeric(12,2) not null check (refunded_amount > 0),
@@ -116,6 +114,17 @@ create table if not exists public.loyalty_order_refunds (
   actor_id text not null,
   created_at timestamptz not null default now()
 );
+
+alter table public.loyalty_members
+  alter column id set default pg_catalog.gen_random_uuid()::text;
+alter table public.star_batches
+  alter column id set default pg_catalog.gen_random_uuid()::text;
+alter table public.reward_redemptions
+  alter column id set default pg_catalog.gen_random_uuid()::text;
+alter table public.loyalty_transactions
+  alter column id set default pg_catalog.gen_random_uuid()::text;
+alter table public.loyalty_order_refunds
+  alter column id set default pg_catalog.gen_random_uuid()::text;
 
 alter table public.loyalty_settings enable row level security;
 alter table public.loyalty_members enable row level security;
@@ -136,7 +145,7 @@ language sql
 volatile
 set search_path = public, pg_temp
 as $$
-  select p_prefix || '-' || upper(encode(gen_random_bytes(8), 'hex'))
+  select p_prefix || '-' || upper(replace(pg_catalog.gen_random_uuid()::text, '-', ''))
 $$;
 
 create or replace function public.loyalty_register_member(
@@ -159,7 +168,7 @@ begin
   end if;
   insert into public.loyalty_members (membership_id, user_id, full_name, mobile_number, email)
   values (
-    'SFCS-' || upper(encode(gen_random_bytes(6), 'hex')),
+    'SFCS-' || upper(replace(pg_catalog.gen_random_uuid()::text, '-', '')),
     trim(p_user_id),
     trim(p_full_name),
     case when trim(p_mobile_number) like '09%' then '63' || substr(trim(p_mobile_number), 2)
