@@ -1908,6 +1908,169 @@ button.secondary-btn:hover,
   font-size: 1.3rem;
 }
 
+.sales-dashboard {
+  margin-top: 18px;
+}
+
+.sales-dashboard-heading,
+.sales-chart-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sales-dashboard-heading h3,
+.sales-chart-heading h4,
+.top-items-panel h4 {
+  margin: 0;
+}
+
+.danger-btn {
+  padding: 10px 14px;
+  border: 1px solid #a12b22;
+  border-radius: 10px;
+  background: #fff;
+  color: #a12b22;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.danger-btn:hover {
+  background: #a12b22;
+  color: #fff;
+}
+
+.sales-dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(240px, 0.8fr);
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.sales-chart-panel,
+.top-items-panel {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fffdfb;
+}
+
+.sales-chart-legend {
+  display: flex;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.sales-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sales-chart-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.revenue-key {
+  background: #b8860b;
+}
+
+.orders-key {
+  background: #2f6f50;
+}
+
+.sales-chart {
+  min-height: 260px;
+  margin-top: 16px;
+}
+
+.sales-chart-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(50px, 1fr));
+  align-items: end;
+  gap: 8px;
+  min-height: 250px;
+  padding-top: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sales-chart-day {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.sales-chart-day small {
+  min-height: 28px;
+  font-size: 0.68rem;
+}
+
+.sales-chart-values {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 150px;
+}
+
+.sales-chart-bar {
+  width: 14px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+}
+
+.revenue-bar {
+  background: #b8860b;
+}
+
+.orders-bar {
+  background: #2f6f50;
+}
+
+.top-items-chart {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.top-item-row {
+  display: grid;
+  gap: 6px;
+}
+
+.top-item-row > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.top-item-row span {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.top-item-track {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #eee8dc;
+}
+
+.top-item-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #b8860b, #d8b95f);
+}
+
 .gcash-settings-panel,
 .admin-orders-panel {
   margin: 20px 0;
@@ -2002,6 +2165,7 @@ button.secondary-btn:hover,
 @media (max-width: 760px) {
   .order-history-layout,
   .admin-kpis,
+  .sales-dashboard-grid,
   .gcash-settings-form {
     grid-template-columns: 1fr 1fr;
   }
@@ -2018,6 +2182,7 @@ button.secondary-btn:hover,
 
   .order-history-layout,
   .admin-kpis,
+  .sales-dashboard-grid,
   .gcash-settings-form {
     grid-template-columns: 1fr;
   }

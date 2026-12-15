@@ -2840,6 +2840,22 @@ async function handleRequest(request, response) {
       }
     }
     const bestSelling = [...itemSales.entries()].sort((left, right) => right[1] - left[1])[0];
+    const paidSalesByDay = new Map();
+    for (const order of store.orders) {
+      if (order.paymentStatus !== "paid" || order.status === "cancelled") continue;
+      const date = shopDate(order.createdAt);
+      const current = paidSalesByDay.get(date) || { revenue: 0, orders: 0 };
+      current.revenue += order.total;
+      current.orders += 1;
+      paidSalesByDay.set(date, current);
+    }
+    const dailySales = [];
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const date = new Date(Date.now() - offset * 24 * 60 * 60 * 1000);
+      const key = shopDate(date);
+      const sales = paidSalesByDay.get(key) || { revenue: 0, orders: 0 };
+      dailySales.push({ date: key, revenue: sales.revenue, orders: sales.orders });
+    }
     jsonResponse(response, 200, {
       todayRevenue: store.orders
         .filter((order) => shopDate(order.createdAt) === today &&
@@ -2850,6 +2866,30 @@ async function handleRequest(request, response) {
       ).length,
       totalOrders: store.orders.length,
       bestSellingItem: bestSelling ? { name: bestSelling[0], quantity: bestSelling[1] } : null,
+      dailySales,
+      topSellingItems: [...itemSales.entries()]
+        .sort((left, right) => right[1] - left[1])
+        .slice(0, 5)
+        .map(([name, quantity]) => ({ name, quantity })),
+    });
+    return;
+  }
+
+  if (request.method === "DELETE" && pathname === "/api/admin/orders") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const result = await updateStore((store) => {
+      const deletedCount = store.orders.length;
+      const receiptPaths = store.orders
+        .map((order) => order.receiptPath)
+        .filter(Boolean);
+      store.orders = [];
+      return { deletedCount, receiptPaths };
+    });
+    await Promise.all(result.receiptPaths.map((receiptPath) =>
+      removeImageAsset(ORDER_RECEIPT_DIR, receiptPath)));
+    jsonResponse(response, 200, {
+      deletedCount: result.deletedCount,
+      message: `${result.deletedCount} orders deleted.`,
     });
     return;
   }

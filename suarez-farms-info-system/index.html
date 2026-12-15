@@ -276,11 +276,39 @@
               <button class="admin-page-link" type="button" data-admin-page-link="special-items">Special Items</button>
               <button class="admin-page-link" type="button" data-admin-page-link="payment">Payment setup</button>
             </nav>
-            <div id="admin-page-overview" class="admin-kpis" data-admin-page="overview" aria-label="Store performance">
-              <article class="panel"><span>Today's revenue</span><strong id="today-revenue">₱0.00</strong></article>
-              <article class="panel"><span>Pending verification</span><strong id="pending-verifications">0</strong></article>
-              <article class="panel"><span>Total orders</span><strong id="total-orders">0</strong></article>
-              <article class="panel"><span>Best-selling item</span><strong id="best-selling-item">—</strong></article>
+            <div id="admin-page-overview" data-admin-page="overview" aria-label="Store performance">
+              <div class="admin-kpis">
+                <article class="panel"><span>Today's revenue</span><strong id="today-revenue">₱0.00</strong></article>
+                <article class="panel"><span>Pending verification</span><strong id="pending-verifications">0</strong></article>
+                <article class="panel"><span>Total orders</span><strong id="total-orders">0</strong></article>
+                <article class="panel"><span>Best-selling item</span><strong id="best-selling-item">—</strong></article>
+              </div>
+              <section class="panel sales-dashboard">
+                <div class="sales-dashboard-heading">
+                  <div>
+                    <p class="eyebrow">Last 7 days</p>
+                    <h3>Sales &amp; Revenue</h3>
+                  </div>
+                  <button id="delete-all-orders" class="danger-btn" type="button">Delete All Test Orders</button>
+                </div>
+                <p id="delete-orders-feedback" class="notice" role="status" aria-live="polite"></p>
+                <div class="sales-dashboard-grid">
+                  <article class="sales-chart-panel">
+                    <div class="sales-chart-heading">
+                      <h4>Daily sales and revenue</h4>
+                      <div class="sales-chart-legend">
+                        <span><i class="revenue-key"></i> Revenue</span>
+                        <span><i class="orders-key"></i> Orders</span>
+                      </div>
+                    </div>
+                    <div id="sales-chart" class="sales-chart" aria-label="Daily sales and revenue chart"></div>
+                  </article>
+                  <article class="top-items-panel">
+                    <h4>Most-selling items</h4>
+                    <div id="top-items-chart" class="top-items-chart" aria-label="Most-selling items chart"></div>
+                  </article>
+                </div>
+              </section>
             </div>
             <section id="admin-page-users" class="panel user-management-panel" data-admin-page="users" hidden>
               <div class="section-heading">

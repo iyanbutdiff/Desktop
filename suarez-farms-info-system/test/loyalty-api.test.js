@@ -322,4 +322,15 @@ test("loyalty APIs register members, credit POS orders idempotently, redeem and 
   assert.equal(memberSearch.result.members[0].transactions.some((entry) =>
     entry.reason === "Integration test tier setup",
   ), true);
+
+  const deleteAllOrders = await request("/api/admin/orders", {
+    method: "DELETE",
+    cookie: adminCookie,
+  });
+  assert.equal(deleteAllOrders.response.status, 200);
+  assert.equal(deleteAllOrders.result.deletedCount >= 1, true);
+  const emptyDashboard = await request("/api/admin/dashboard", { cookie: adminCookie });
+  assert.equal(emptyDashboard.result.totalOrders, 0);
+  assert.equal(emptyDashboard.result.todayRevenue, 0);
+  assert.equal(emptyDashboard.result.dailySales.length, 7);
 });

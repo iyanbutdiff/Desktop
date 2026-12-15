@@ -1170,6 +1170,49 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  function chartDateLabel(date) {
+    return new Date(`${date}T12:00:00+08:00`).toLocaleDateString("en-PH", {
+      month: "short",
+      day: "numeric",
+      timeZone: "Asia/Manila",
+    });
+  }
+
+  function renderAdminDashboardGraphs(dashboard) {
+    const dailySales = dashboard.dailySales || [];
+    const maxRevenue = Math.max(1, ...dailySales.map((day) => day.revenue));
+    const maxOrders = Math.max(1, ...dailySales.map((day) => day.orders));
+    document.getElementById("sales-chart").innerHTML = dailySales.length
+      ? `<div class="sales-chart-bars">${dailySales.map((day) => {
+        const revenueHeight = day.revenue ? Math.max(8, day.revenue / maxRevenue * 100) : 2;
+        const orderHeight = day.orders ? Math.max(8, day.orders / maxOrders * 100) : 2;
+        return `
+          <div class="sales-chart-day">
+            <div class="sales-chart-values">
+              <span class="sales-chart-bar revenue-bar" style="height:${revenueHeight}%"
+                aria-label="${escapeHtml(chartDateLabel(day.date))}: ${money(day.revenue)} revenue"></span>
+              <span class="sales-chart-bar orders-bar" style="height:${orderHeight}%"
+                aria-label="${escapeHtml(chartDateLabel(day.date))}: ${day.orders} orders"></span>
+            </div>
+            <span>${escapeHtml(chartDateLabel(day.date))}</span>
+            <small>${money(day.revenue)} · ${day.orders} orders</small>
+          </div>
+        `;
+      }).join("")}</div>`
+      : `<p class="empty-state">No sales data yet.</p>`;
+
+    const topItems = dashboard.topSellingItems || [];
+    const maxQuantity = Math.max(1, ...topItems.map((item) => item.quantity));
+    document.getElementById("top-items-chart").innerHTML = topItems.length
+      ? topItems.map((item) => `
+        <div class="top-item-row">
+          <div><strong>${escapeHtml(item.name)}</strong><span>${item.quantity} sold</span></div>
+          <div class="top-item-track"><span style="width:${Math.max(4, item.quantity / maxQuantity * 100)}%"></span></div>
+        </div>
+      `).join("")
+      : `<p class="empty-state">No item sales yet.</p>`;
+  }
+
   function renderAdminUsers() {
     const search = document.getElementById("user-management-search").value.trim().toLowerCase();
     const status = document.getElementById("user-management-status").value;
@@ -1229,6 +1272,7 @@ document.addEventListener("DOMContentLoaded", () => {
     adminKpis.bestSeller.textContent = dashboard.bestSellingItem
       ? `${dashboard.bestSellingItem.name} (${dashboard.bestSellingItem.quantity})`
       : "—";
+    renderAdminDashboardGraphs(dashboard);
     currentPaymentConfig = paymentConfig;
     deliveryEnabled = orderSettings.deliveryEnabled;
     riderAvailabilityToggle.checked = deliveryEnabled;
@@ -1526,6 +1570,25 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("user-management-search").addEventListener("input", renderAdminUsers);
   document.getElementById("user-management-status").addEventListener("change", renderAdminUsers);
   document.getElementById("user-management-role").addEventListener("change", renderAdminUsers);
+
+  document.getElementById("delete-all-orders").addEventListener("click", async () => {
+    const feedback = document.getElementById("delete-orders-feedback");
+    feedback.classList.remove("error-message");
+    if (!window.confirm("Delete all orders? This permanently removes all order records and test receipts.")) return;
+    const button = document.getElementById("delete-all-orders");
+    button.disabled = true;
+    feedback.textContent = "Deleting all orders...";
+    try {
+      const result = await api("/api/admin/orders", { method: "DELETE" });
+      feedback.textContent = `${result.deletedCount} orders deleted.`;
+      await loadAdminData();
+    } catch (error) {
+      feedback.textContent = error.message;
+      feedback.classList.add("error-message");
+    } finally {
+      button.disabled = false;
+    }
+  });
 
   function resetUserManagementForm() {
     document.getElementById("user-management-form").reset();
