@@ -983,6 +983,38 @@ button:disabled {
   width: 100%;
 }
 
+.messenger-receipt-preview {
+  width: 100%;
+  min-height: 240px;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--brown-900);
+  font: 0.86rem/1.5 monospace;
+  resize: vertical;
+}
+
+.messenger-receipt-feedback {
+  min-height: 1.4em;
+  margin: 8px 0;
+  color: var(--brown-700);
+  font-size: 0.86rem;
+}
+
+.messenger-receipt-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 0.35fr) minmax(0, 0.65fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.messenger-receipt-actions .primary-btn,
+.messenger-receipt-actions .secondary-btn {
+  width: 100%;
+}
+
 .admin-layout {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1827,6 +1859,16 @@ button.secondary-btn:hover,
   display: flex;
   justify-content: space-between;
   gap: 12px;
+}
+
+.digital-receipt li > span {
+  display: grid;
+  gap: 3px;
+}
+
+.digital-receipt li small {
+  color: var(--muted);
+  font-size: 0.76rem;
 }
 
 .order-history-layout {

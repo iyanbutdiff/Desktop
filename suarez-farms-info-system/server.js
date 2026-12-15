@@ -858,6 +858,7 @@ function storefrontPaymentConfig(settings) {
     qrImageUrl,
     configured: Boolean(merchantNumber && qrImageUrl),
     deliveryEnabled: settings.delivery_enabled !== "false",
+    messengerUrl: process.env.SUAREZ_MESSENGER_URL || "https://m.me/SuarezFarms",
   };
 }
 

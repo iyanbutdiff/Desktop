@@ -740,6 +740,14 @@
         <h2 id="order-confirmation-title">Payment submitted</h2>
         <p id="order-confirmation-message" class="order-confirmation-message"></p>
         <div id="digital-receipt" class="digital-receipt"></div>
+        <label class="field-label" for="messenger-receipt-preview">Receipt preview</label>
+        <textarea id="messenger-receipt-preview" class="messenger-receipt-preview" rows="12" readonly></textarea>
+        <p id="messenger-receipt-feedback" class="messenger-receipt-feedback" role="status" aria-live="polite"></p>
+        <div class="messenger-receipt-actions">
+          <button id="copy-receipt-button" class="secondary-btn" type="button">Copy Receipt</button>
+          <button id="send-receipt-messenger-button" class="primary-btn" type="button">Complete Order &amp; Send Receipt via Messenger</button>
+        </div>
+        <a id="messenger-direct-link" href="https://m.me/SuarezFarms" target="_blank" rel="noopener noreferrer" hidden>Open Suarez Farms Messenger</a>
         <button id="order-confirmation-close" class="primary-btn" type="button">Return to Shop</button>
       </div>
     </dialog>

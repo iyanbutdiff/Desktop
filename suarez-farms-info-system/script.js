@@ -1,10 +1,16 @@
 document.addEventListener("DOMContentLoaded", () => {
+  const SUAREZ_MESSENGER_URL = "https://m.me/SuarezFarms";
   const yearEl = document.getElementById("year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
 
   const orderConfirmationDialog = document.getElementById("order-confirmation-dialog");
   const orderConfirmationMessage = document.getElementById("order-confirmation-message");
   const digitalReceipt = document.getElementById("digital-receipt");
+  const messengerReceiptPreview = document.getElementById("messenger-receipt-preview");
+  const messengerReceiptFeedback = document.getElementById("messenger-receipt-feedback");
+  const copyReceiptButton = document.getElementById("copy-receipt-button");
+  const sendReceiptMessengerButton = document.getElementById("send-receipt-messenger-button");
+  const messengerDirectLink = document.getElementById("messenger-direct-link");
   const productDialog = document.getElementById("product-dialog");
   const paymentDialog = document.getElementById("payment-dialog");
   const orderModeDialog = document.getElementById("order-mode-dialog");
@@ -127,6 +133,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let gcashQrPreviewUrl = null;
   let currentProduct = null;
   let currentPaymentConfig = null;
+  let completedOrderReceiptText = "";
   let selectedOrderMode = ["dine_in", "takeout", "delivery"].includes(sessionStorage.getItem("orderMode"))
     ? sessionStorage.getItem("orderMode")
     : null;
@@ -159,6 +166,81 @@ document.addEventListener("DOMContentLoaded", () => {
   const money = (amount) =>
     new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(amount);
 
+  function orderItemChoices(item) {
+    const custom = item.customizations || {};
+    return [
+      custom.variant,
+      custom.size,
+      custom.temperature,
+      custom.milk,
+      custom.sugar ? `${custom.sugar} sugar` : "",
+      ...(custom.addons || []).map((addon) => addon.name || addon),
+    ].filter(Boolean);
+  }
+
+  function formatMessengerReceipt(order) {
+    const itemLines = order.items.map((item) => {
+      const choices = orderItemChoices(item);
+      const choiceText = choices.length ? `\n   Option: ${choices.join(" · ")}` : "";
+      return `${item.name}${choiceText}\n   Qty: ${item.quantity} × ${money(item.unitPrice)} = ${money(item.unitPrice * item.quantity)}`;
+    });
+    const details = [
+      order.customerName ? `Customer: ${order.customerName}` : "",
+      order.customerEmail ? `Email: ${order.customerEmail}` : "",
+      `Order type: ${orderModeLabels[order.orderMode] || "Dine in"}`,
+      order.deliveryAddress ? `Delivery address: ${order.deliveryAddress}` : "",
+      order.gcashReference ? `GCash reference: ${order.gcashReference}` : "",
+    ].filter(Boolean);
+    return [
+      "SUAREZ FARMS",
+      "Order Receipt",
+      "",
+      `Order reference: ${order.id}`,
+      `Timestamp: ${formatDate(order.createdAt)}`,
+      "",
+      ...details,
+      "",
+      "ITEMS",
+      ...itemLines,
+      "",
+      `TOTAL: ${money(order.total)}`,
+      "",
+      "Please confirm and process this order.",
+    ].join("\n");
+  }
+
+  async function copyCompletedOrderReceipt() {
+    if (!completedOrderReceiptText) {
+      messengerReceiptFeedback.textContent = "No completed order receipt is available to copy.";
+      return false;
+    }
+    messengerReceiptFeedback.textContent = "Copying receipt...";
+    try {
+      let copied = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(completedOrderReceiptText);
+          copied = true;
+        } catch (error) {
+          copied = false;
+        }
+      }
+      if (!copied) {
+        messengerReceiptPreview.focus();
+        messengerReceiptPreview.select();
+        copied = document.execCommand("copy");
+      }
+      if (!copied) throw new Error("Clipboard copy was unavailable.");
+      messengerReceiptFeedback.textContent =
+        "Receipt copied to clipboard—paste it into Messenger if it is not pre-filled.";
+      return true;
+    } catch (error) {
+      messengerReceiptFeedback.textContent =
+        "Could not copy automatically. Select the receipt preview and copy it manually.";
+      return false;
+    }
+  }
+
   function itemUnitPrice(item, options = {}) {
     if (options.variant && Array.isArray(item.variants)) {
       const variant = item.variants.find((candidate) => candidate.id === options.variant);
@@ -180,6 +262,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ...options.headers,
       },
     });
+
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Something went wrong. Please try again.");
     return result;
@@ -1613,6 +1696,16 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("menu").scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
+  copyReceiptButton.addEventListener("click", () => {
+    copyCompletedOrderReceipt();
+  });
+
+  sendReceiptMessengerButton.addEventListener("click", () => {
+    messengerDirectLink.href = currentPaymentConfig?.messengerUrl || SUAREZ_MESSENGER_URL;
+    messengerDirectLink.click();
+    copyCompletedOrderReceipt();
+  });
+
   guestLookupForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     guestLookupMessage.textContent = "";
@@ -2111,9 +2204,10 @@ document.addEventListener("DOMContentLoaded", () => {
       renderCart();
       paymentDialog.close();
       const statusText = paymentMethod === "gcash" ? "Pending Verification" : "Pay at counter";
-      const receiptItems = result.order.items.map((item) =>
-        `<li>${escapeHtml(item.name)} × ${item.quantity} <span>${money(item.unitPrice * item.quantity)}</span></li>`,
-      ).join("");
+      const receiptItems = result.order.items.map((item) => {
+        const choices = orderItemChoices(item);
+        return `<li><span>${escapeHtml(item.name)}${choices.length ? `<small>${escapeHtml(choices.join(" · "))}</small>` : ""} × ${item.quantity}</span><strong>${money(item.unitPrice * item.quantity)}</strong></li>`;
+      }).join("");
       digitalReceipt.innerHTML = `
         <p><span>Order ID</span><strong>#${escapeHtml(result.order.id)}</strong></p>
         <p><span>Order type</span><strong>${escapeHtml(orderModeLabels[result.order.orderMode])}</strong></p>
@@ -2128,6 +2222,9 @@ document.addEventListener("DOMContentLoaded", () => {
       orderConfirmationMessage.textContent = paymentMethod === "gcash"
         ? "Thank you. Your order is saved and the shop will verify your GCash payment."
         : "Thank you. Your order is saved. Please pay in cash at the counter.";
+      completedOrderReceiptText = formatMessengerReceipt(result.order);
+      messengerReceiptPreview.value = completedOrderReceiptText;
+      messengerReceiptFeedback.textContent = "";
       orderConfirmationDialog.showModal();
       if (currentUser?.role === "customer") {
         if (customerOrderSnapshot) {

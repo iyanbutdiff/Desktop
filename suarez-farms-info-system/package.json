@@ -6,6 +6,7 @@
     "node": ">=22.5.0"
   },
   "scripts": {
+    "build": "node --check script.js && node --check server.js && node --check menu-data.js",
     "start": "node server.js",
     "test": "node --test"
   }
