@@ -285,7 +285,8 @@ async function readStore() {
   if (!database) throw new Error("The store database has not been initialized.");
 
   const users = database.prepare(`
-    SELECT id, name, email, mobile_number, password_salt, password_hash, role, created_at
+    SELECT id, name, email, mobile_number, password_salt, password_hash, role, created_at,
+      archived, updated_at
     FROM users
   `).all().map((user) => ({
     id: user.id,
@@ -296,6 +297,8 @@ async function readStore() {
     passwordHash: user.password_hash,
     role: user.role,
     createdAt: user.created_at,
+    archived: Boolean(user.archived),
+    updatedAt: user.updated_at || user.created_at,
   }));
   const categories = database.prepare("SELECT name FROM categories ORDER BY name").all()
     .map((category) => category.name);
@@ -422,13 +425,16 @@ async function writeStore(store) {
       .map((category) => [category.name.toLocaleLowerCase(), category.id]));
 
     const insertUser = database.prepare(`
-      INSERT INTO users (id, name, email, mobile_number, password_salt, password_hash, role, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO users (
+        id, name, email, mobile_number, password_salt, password_hash, role, created_at,
+        archived, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const user of store.users) {
       insertUser.run(
         user.id, user.name, user.email, user.mobileNumber || "", user.passwordSalt,
-        user.passwordHash, user.role, user.createdAt,
+        user.passwordHash, user.role, user.createdAt, user.archived ? 1 : 0,
+        user.updatedAt || user.createdAt,
       );
     }
 
@@ -556,7 +562,9 @@ async function initializeDatabase() {
       password_salt TEXT NOT NULL,
       password_hash TEXT NOT NULL,
       role TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      archived INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT ''
     );
     CREATE TABLE IF NOT EXISTS categories (
       id INTEGER PRIMARY KEY,
@@ -619,6 +627,8 @@ async function initializeDatabase() {
   };
   ensureColumn("orders", "receipt_path", "TEXT");
   ensureColumn("users", "mobile_number", "TEXT NOT NULL DEFAULT ''");
+  ensureColumn("users", "archived", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("users", "updated_at", "TEXT NOT NULL DEFAULT ''");
   ensureColumn("orders", "verified_at", "TEXT");
   ensureColumn("orders", "details_json", "TEXT NOT NULL DEFAULT '{}'");
   ensureColumn("order_items", "customizations_json", "TEXT NOT NULL DEFAULT '{}'");
@@ -699,6 +709,8 @@ function safeUser(user) {
     email: user.email,
     mobileNumber: user.mobileNumber || "",
     role: user.role,
+    archived: Boolean(user.archived),
+    createdAt: user.createdAt,
   };
 }
 
@@ -767,7 +779,29 @@ async function requireRole(request, response, role) {
     sendError(response, 403, "You do not have permission to do that.");
     return null;
   }
+  if (session.user.id !== "admin") {
+    const store = await readStore();
+    const user = store.users.find((candidate) => candidate.id === session.user.id);
+    if (!user || user.archived) {
+      sendError(response, 401, "This account is archived. Please contact Suarez Farms.");
+      return null;
+    }
+  }
   return session.user;
+}
+
+function publicAdminUser(user) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email || "",
+    mobileNumber: user.mobileNumber || "",
+    role: user.role,
+    status: user.archived ? "archived" : "active",
+    archived: Boolean(user.archived),
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt || user.createdAt,
+  };
 }
 
 function validText(value, maximumLength) {
@@ -2073,6 +2107,8 @@ async function handleRequest(request, response) {
         passwordHash: scryptSync(body.password, salt, 64).toString("hex"),
         role: "customer",
         createdAt: new Date().toISOString(),
+        archived: false,
+        updatedAt: new Date().toISOString(),
       };
       store.users.push(user);
       loyaltyCore.createMember(store, {
@@ -2095,20 +2131,36 @@ async function handleRequest(request, response) {
   if (request.method === "POST" && pathname === "/api/auth/login") {
     const body = await readJson(request);
     if (body.role === "admin") {
-      if (
-        body.username !== ADMIN_USERNAME ||
-        typeof body.password !== "string" ||
-        !timingSafeEqual(
+      const staticCredentialsValid = body.username === ADMIN_USERNAME &&
+        typeof body.password === "string" &&
+        timingSafeEqual(
           scryptSync(body.password, adminSalt, 64),
           adminPasswordHash,
-        )
-      ) {
+        );
+      if (staticCredentialsValid) {
+        const admin = { id: "admin", name: "Suarez Farms Admin", role: "admin" };
+        await setSession(response, admin);
+        jsonResponse(response, 200, { user: safeUser(admin) });
+        return;
+      }
+      const store = await readStore();
+      const identifier = String(body.username || "").trim().toLowerCase();
+      const user = store.users.find((candidate) =>
+        candidate.role === "admin" &&
+        !candidate.archived &&
+        (candidate.email === identifier ||
+          candidate.mobileNumber === normalizeMobileNumber(identifier) ||
+          candidate.id === identifier),
+      );
+      const salt = user ? Buffer.from(user.passwordSalt, "hex") : Buffer.alloc(16);
+      const expectedHash = user ? Buffer.from(user.passwordHash, "hex") : Buffer.alloc(64);
+      const submittedHash = scryptSync(typeof body.password === "string" ? body.password : "", salt, 64);
+      if (!user || !timingSafeEqual(submittedHash, expectedHash)) {
         sendError(response, 401, "Incorrect admin username or password.");
         return;
       }
-      const admin = { id: "admin", name: "Suarez Farms Admin", role: "admin" };
-      await setSession(response, admin);
-      jsonResponse(response, 200, { user: safeUser(admin) });
+      await setSession(response, user);
+      jsonResponse(response, 200, { user: safeUser(user) });
       return;
     }
 
@@ -2123,6 +2175,10 @@ async function handleRequest(request, response) {
     const user = validEmail(identifier)
       ? store.users.find((candidate) => candidate.email === identifier)
       : store.users.find((candidate) => candidate.mobileNumber === normalizeMobileNumber(identifier));
+    if (user?.archived) {
+      sendError(response, 401, "This account is archived. Please contact Suarez Farms.");
+      return;
+    }
     const salt = user ? Buffer.from(user.passwordSalt, "hex") : Buffer.alloc(16);
     const expectedHash = user ? Buffer.from(user.passwordHash, "hex") : Buffer.alloc(64);
     const submittedHash = scryptSync(body.password, salt, 64);
@@ -2149,6 +2205,147 @@ async function handleRequest(request, response) {
     }
     response.setHeader("Set-Cookie", "sf_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
     jsonResponse(response, 200, { ok: true });
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/admin/users") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const store = await readStore();
+    jsonResponse(response, 200, {
+      users: store.users.map(publicAdminUser).sort((left, right) =>
+        right.createdAt.localeCompare(left.createdAt)),
+    });
+    return;
+  }
+
+  if (request.method === "POST" && pathname === "/api/admin/users") {
+    const admin = await requireRole(request, response, "admin");
+    if (!admin) return;
+    const body = await readJson(request);
+    if (!validText(body.name, 80) || !validMobileNumber(body.mobileNumber)) {
+      sendError(response, 400, "Enter a name and valid Philippine mobile number.");
+      return;
+    }
+    if (body.email !== undefined && body.email !== "" && !validEmail(body.email)) {
+      sendError(response, 400, "Enter a valid email address or leave it blank.");
+      return;
+    }
+    if (typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128) {
+      sendError(response, 400, "Password must be between 8 and 128 characters.");
+      return;
+    }
+    if (!["customer", "admin"].includes(body.role)) {
+      sendError(response, 400, "Choose a valid user role.");
+      return;
+    }
+    const result = await updateStore((store) => {
+      const email = (body.email || "").trim().toLowerCase();
+      const mobileNumber = normalizeMobileNumber(body.mobileNumber);
+      if (email && store.users.some((user) => user.email === email)) {
+        return { error: "An account with that email already exists.", statusCode: 409 };
+      }
+      if (store.users.some((user) => user.mobileNumber === mobileNumber) ||
+        loyaltyCore.ensureLoyalty(store).members.some((member) =>
+          member.mobileNumber === mobileNumber)) {
+        return { error: "An account already uses this mobile number.", statusCode: 409 };
+      }
+      const now = new Date().toISOString();
+      const salt = randomBytes(16);
+      const user = {
+        id: randomBytes(16).toString("hex"),
+        name: body.name.trim(),
+        mobileNumber,
+        email,
+        passwordSalt: salt.toString("hex"),
+        passwordHash: scryptSync(body.password, salt, 64).toString("hex"),
+        role: body.role,
+        createdAt: now,
+        archived: body.status === "archived",
+        updatedAt: now,
+      };
+      store.users.push(user);
+      if (user.role === "customer") {
+        loyaltyCore.createMember(store, {
+          userId: user.id,
+          fullName: user.name,
+          mobileNumber,
+          email,
+        });
+      }
+      return { user };
+    });
+    if (result.error) {
+      sendError(response, result.statusCode, result.error);
+      return;
+    }
+    jsonResponse(response, 201, { user: publicAdminUser(result.user) });
+    return;
+  }
+
+  const adminUserMatch = pathname.match(/^\/api\/admin\/users\/([a-f0-9]{32})$/);
+  if (request.method === "PATCH" && adminUserMatch) {
+    const admin = await requireRole(request, response, "admin");
+    if (!admin) return;
+    const userId = adminUserMatch[1];
+    if (admin.id === userId) {
+      sendError(response, 400, "You cannot archive or edit your currently logged-in admin account.");
+      return;
+    }
+    const body = await readJson(request);
+    const result = await updateStore((store) => {
+      const user = store.users.find((candidate) => candidate.id === userId);
+      if (!user) return { error: "User not found.", statusCode: 404 };
+      if (body.name !== undefined && !validText(body.name, 80)) {
+        return { error: "Enter a valid name.", statusCode: 400 };
+      }
+      if (body.email !== undefined && body.email !== "" && !validEmail(body.email)) {
+        return { error: "Enter a valid email address.", statusCode: 400 };
+      }
+      if (body.mobileNumber !== undefined && !validMobileNumber(body.mobileNumber)) {
+        return { error: "Enter a valid Philippine mobile number.", statusCode: 400 };
+      }
+      if (body.role !== undefined && !["customer", "admin"].includes(body.role)) {
+        return { error: "Choose a valid user role.", statusCode: 400 };
+      }
+      if (body.status !== undefined && !["active", "archived"].includes(body.status)) {
+        return { error: "Choose a valid user status.", statusCode: 400 };
+      }
+      if (body.password !== undefined &&
+        (typeof body.password !== "string" || body.password.length < 8 || body.password.length > 128)) {
+        return { error: "Password must be between 8 and 128 characters.", statusCode: 400 };
+      }
+      const email = body.email === undefined
+        ? user.email
+        : body.email.trim().toLowerCase();
+      const mobileNumber = body.mobileNumber === undefined
+        ? user.mobileNumber
+        : normalizeMobileNumber(body.mobileNumber);
+      if (email && store.users.some((candidate) =>
+        candidate.id !== userId && candidate.email === email)) {
+        return { error: "An account with that email already exists.", statusCode: 409 };
+      }
+      if (store.users.some((candidate) =>
+        candidate.id !== userId && candidate.mobileNumber === mobileNumber)) {
+        return { error: "An account already uses this mobile number.", statusCode: 409 };
+      }
+      if (body.name !== undefined) user.name = body.name.trim();
+      user.email = email;
+      user.mobileNumber = mobileNumber;
+      if (body.role !== undefined) user.role = body.role;
+      if (body.status !== undefined) user.archived = body.status === "archived";
+      if (body.password !== undefined) {
+        const salt = randomBytes(16);
+        user.passwordSalt = salt.toString("hex");
+        user.passwordHash = scryptSync(body.password, salt, 64).toString("hex");
+      }
+      user.updatedAt = new Date().toISOString();
+      return { user };
+    });
+    if (result.error) {
+      sendError(response, result.statusCode, result.error);
+      return;
+    }
+    jsonResponse(response, 200, { user: publicAdminUser(result.user) });
     return;
   }
 

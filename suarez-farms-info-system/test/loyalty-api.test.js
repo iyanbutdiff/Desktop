@@ -93,6 +93,55 @@ test("loyalty APIs register members, credit POS orders idempotently, redeem and 
   });
   assert.equal(adminLogin.response.status, 200);
   const adminCookie = adminLogin.response.headers.get("set-cookie").split(";")[0];
+  const managedUserCreate = await request("/api/admin/users", {
+    method: "POST",
+    cookie: adminCookie,
+    body: JSON.stringify({
+      name: "Managed Test User",
+      email: "managed@example.test",
+      mobileNumber: "09179998888",
+      password: "managed-test-password",
+      role: "customer",
+      status: "active",
+    }),
+  });
+  assert.equal(managedUserCreate.response.status, 201);
+  const managedUserId = managedUserCreate.result.user.id;
+  const managedUserList = await request("/api/admin/users", { cookie: adminCookie });
+  assert.equal(managedUserList.response.status, 200);
+  assert.equal(managedUserList.result.users.some((user) => user.id === managedUserId), true);
+  const managedUserArchive = await request(`/api/admin/users/${managedUserId}`, {
+    method: "PATCH",
+    cookie: adminCookie,
+    body: JSON.stringify({ status: "archived" }),
+  });
+  assert.equal(managedUserArchive.response.status, 200);
+  assert.equal(managedUserArchive.result.user.status, "archived");
+  const archivedLogin = await request("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({
+      role: "customer",
+      email: "managed@example.test",
+      password: "managed-test-password",
+    }),
+  });
+  assert.equal(archivedLogin.response.status, 401);
+  const managedUserUnarchive = await request(`/api/admin/users/${managedUserId}`, {
+    method: "PATCH",
+    cookie: adminCookie,
+    body: JSON.stringify({ status: "active", role: "admin", name: "Managed Admin" }),
+  });
+  assert.equal(managedUserUnarchive.response.status, 200);
+  assert.equal(managedUserUnarchive.result.user.role, "admin");
+  const managedAdminLogin = await request("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({
+      role: "admin",
+      username: "managed@example.test",
+      password: "managed-test-password",
+    }),
+  });
+  assert.equal(managedAdminLogin.response.status, 200);
   const posRequest = {
     memberId: dashboard.result.member.membershipId,
     reference: "COUNTER-ORDER-001",
@@ -264,7 +313,7 @@ test("loyalty APIs register members, credit POS orders idempotently, redeem and 
   assert.equal(refundedDiscountedOrder.result.remainderCents, 0);
 
   const report = await request("/api/admin/loyalty/reports", { cookie: adminCookie });
-  assert.equal(report.result.registeredMembers, 1);
+  assert.equal(report.result.registeredMembers, 2);
   assert.equal(report.result.starsRedeemed, 20);
   const memberSearch = await request("/api/admin/loyalty/members?q=09171234567", {
     cookie: adminCookie,

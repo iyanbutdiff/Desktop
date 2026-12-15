@@ -269,6 +269,7 @@
               <button class="admin-page-link" type="button" data-admin-page-link="loyalty-reports">Loyalty reports</button>
               <button class="admin-page-link" type="button" data-admin-page-link="loyalty-settings">Loyalty settings</button>
               <button class="admin-page-link" type="button" data-admin-page-link="orders">Orders</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="users">User Management</button>
               <button class="admin-page-link" type="button" data-admin-page-link="menu">Menu</button>
               <button class="admin-page-link" type="button" data-admin-page-link="delivery">Delivery</button>
               <button class="admin-page-link" type="button" data-admin-page-link="announcements">Announcements</button>
@@ -281,6 +282,58 @@
               <article class="panel"><span>Total orders</span><strong id="total-orders">0</strong></article>
               <article class="panel"><span>Best-selling item</span><strong id="best-selling-item">—</strong></article>
             </div>
+            <section id="admin-page-users" class="panel user-management-panel" data-admin-page="users" hidden>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Admin controls</p>
+                  <h3>User Management</h3>
+                  <p>Archive test accounts without deleting their order history.</p>
+                </div>
+              </div>
+              <form id="user-management-form" class="user-management-form">
+                <input id="user-form-id" type="hidden" />
+                <label class="field-label" for="user-form-name">Name</label>
+                <input id="user-form-name" type="text" maxlength="80" required />
+                <label class="field-label" for="user-form-email">Email (optional)</label>
+                <input id="user-form-email" type="email" maxlength="254" />
+                <label class="field-label" for="user-form-mobile">Mobile number</label>
+                <input id="user-form-mobile" type="tel" inputmode="tel" maxlength="16" placeholder="09XXXXXXXXX" required />
+                <label class="field-label" for="user-form-password">Password</label>
+                <input id="user-form-password" type="password" minlength="8" maxlength="128" />
+                <label class="field-label" for="user-form-role">Role</label>
+                <select id="user-form-role">
+                  <option value="customer">Customer</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <label class="field-label" for="user-form-status">Status</label>
+                <select id="user-form-status">
+                  <option value="active">Active</option>
+                  <option value="archived">Archived</option>
+                </select>
+                <div class="form-actions">
+                  <button id="user-form-submit" class="primary-btn" type="submit">Create User</button>
+                  <button id="user-form-cancel" class="secondary-btn" type="button" hidden>Cancel edit</button>
+                </div>
+                <p id="user-management-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+              <div class="user-management-filters">
+                <label class="field-label" for="user-management-search">Search name, email, mobile, or role</label>
+                <input id="user-management-search" type="search" placeholder="Search users" />
+                <label class="field-label" for="user-management-status">Status</label>
+                <select id="user-management-status">
+                  <option value="active">Active</option>
+                  <option value="archived">Archived</option>
+                  <option value="all">All</option>
+                </select>
+                <label class="field-label" for="user-management-role">Role</label>
+                <select id="user-management-role">
+                  <option value="all">All roles</option>
+                  <option value="customer">Customer</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div id="user-management-list" class="user-management-list"></div>
+            </section>
             <section id="admin-page-loyalty-members" class="panel loyalty-admin-panel" data-admin-page="loyalty-members" hidden>
               <div class="section-heading"><div><p class="eyebrow">Member care</p><h3>Carabao Stars members</h3></div></div>
               <label class="field-label" for="loyalty-member-search">Search by name, mobile, or membership ID</label>

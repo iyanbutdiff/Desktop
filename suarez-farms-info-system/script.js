@@ -103,6 +103,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let selectedCategory = null;
   let selectedSubcategory = "All items";
   let adminCategories = [];
+  let adminUsers = [];
   const menuCategoryOrder = [
     "Fried Chicken",
     "Rice Meal Specials",
@@ -1169,8 +1170,42 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  function renderAdminUsers() {
+    const search = document.getElementById("user-management-search").value.trim().toLowerCase();
+    const status = document.getElementById("user-management-status").value;
+    const role = document.getElementById("user-management-role").value;
+    const visibleUsers = adminUsers.filter((user) => {
+      const searchable = [
+        user.name,
+        user.email,
+        user.mobileNumber,
+        user.role,
+      ].join(" ").toLowerCase();
+      return (!search || searchable.includes(search)) &&
+        (status === "all" || user.status === status) &&
+        (role === "all" || user.role === role);
+    });
+    const list = document.getElementById("user-management-list");
+    list.innerHTML = visibleUsers.length
+      ? visibleUsers.map((user) => `
+        <article class="user-management-row${user.archived ? " archived" : ""}">
+          <div>
+            <strong>${escapeHtml(user.name)}</strong>
+            <span>${escapeHtml(user.email || "No email")} · ${escapeHtml(user.mobileNumber || "No mobile")}</span>
+            <small>${escapeHtml(user.role)} · Created ${escapeHtml(formatDate(user.createdAt))}</small>
+          </div>
+          <div class="user-management-actions">
+            <span class="user-status-badge ${user.archived ? "archived" : "active"}">${user.archived ? "Archived" : "Active"}</span>
+            <button class="secondary-btn edit-user" type="button" data-user-id="${escapeHtml(user.id)}">Edit</button>
+            <button class="secondary-btn toggle-user-status" type="button" data-user-id="${escapeHtml(user.id)}">${user.archived ? "Unarchive" : "Archive"}</button>
+          </div>
+        </article>
+      `).join("")
+      : `<p class="empty-state">No users match these filters.</p>`;
+  }
+
   async function loadAdminData() {
-    const [menuResult, orderResult, categoryResult, dashboard, paymentConfig, orderSettings, announcements, specialItems, allOrders] = await Promise.all([
+    const [menuResult, orderResult, categoryResult, dashboard, paymentConfig, orderSettings, announcements, specialItems, allOrders, userResult] = await Promise.all([
       api("/api/admin/menu"),
       fetchAdminOrders(),
       api("/api/admin/categories"),
@@ -1180,6 +1215,7 @@ document.addEventListener("DOMContentLoaded", () => {
       api("/api/admin/announcements"),
       api("/api/admin/special-items"),
       api("/api/admin/orders"),
+      api("/api/admin/users"),
     ]);
     adminCategories = categoryResult.categories;
     renderAdminCategories(menuCategorySelect.value);
@@ -1200,6 +1236,8 @@ document.addEventListener("DOMContentLoaded", () => {
     renderAdminAnnouncements();
     adminSpecialItems = specialItems.specialItems;
     renderAdminSpecialItems();
+    adminUsers = userResult.users;
+    renderAdminUsers();
     trackAdminOrders(allOrders.orders);
     document.getElementById("gcash-merchant-name").value = paymentConfig.merchantName || "";
     document.getElementById("gcash-merchant-number").value = paymentConfig.merchantNumber || "";
@@ -1483,6 +1521,92 @@ document.addEventListener("DOMContentLoaded", () => {
   adminPageNavigation.addEventListener("click", (event) => {
     const button = event.target.closest("[data-admin-page-link]");
     if (button) showAdminPage(button.dataset.adminPageLink);
+  });
+
+  document.getElementById("user-management-search").addEventListener("input", renderAdminUsers);
+  document.getElementById("user-management-status").addEventListener("change", renderAdminUsers);
+  document.getElementById("user-management-role").addEventListener("change", renderAdminUsers);
+
+  function resetUserManagementForm() {
+    document.getElementById("user-management-form").reset();
+    document.getElementById("user-form-id").value = "";
+    document.getElementById("user-form-password").required = true;
+    document.getElementById("user-form-submit").textContent = "Create User";
+    document.getElementById("user-form-cancel").hidden = true;
+    const message = document.getElementById("user-management-message");
+    message.textContent = "";
+    message.classList.remove("error-message");
+  }
+
+  document.getElementById("user-form-cancel").addEventListener("click", resetUserManagementForm);
+
+  document.getElementById("user-management-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const id = document.getElementById("user-form-id").value;
+    const password = document.getElementById("user-form-password").value;
+    const payload = {
+      name: document.getElementById("user-form-name").value.trim(),
+      email: document.getElementById("user-form-email").value.trim(),
+      mobileNumber: document.getElementById("user-form-mobile").value.trim(),
+      role: document.getElementById("user-form-role").value,
+      status: document.getElementById("user-form-status").value,
+    };
+    if (password) payload.password = password;
+    const message = document.getElementById("user-management-message");
+    try {
+      const result = await api(id ? `/api/admin/users/${id}` : "/api/admin/users", {
+        method: id ? "PATCH" : "POST",
+        body: JSON.stringify(payload),
+      });
+      const existingIndex = adminUsers.findIndex((user) => user.id === result.user.id);
+      if (existingIndex >= 0) adminUsers[existingIndex] = result.user;
+      else adminUsers.unshift(result.user);
+      renderAdminUsers();
+      resetUserManagementForm();
+      message.textContent = id ? "User updated." : "User created.";
+    } catch (error) {
+      message.textContent = error.message;
+      message.classList.add("error-message");
+    }
+  });
+
+  document.getElementById("user-management-list").addEventListener("click", async (event) => {
+    const editButton = event.target.closest(".edit-user");
+    const statusButton = event.target.closest(".toggle-user-status");
+    if (!editButton && !statusButton) return;
+    const id = (editButton || statusButton).dataset.userId;
+    const user = adminUsers.find((candidate) => candidate.id === id);
+    if (!user) return;
+    if (editButton) {
+      document.getElementById("user-form-id").value = user.id;
+      document.getElementById("user-form-name").value = user.name;
+      document.getElementById("user-form-email").value = user.email;
+      document.getElementById("user-form-mobile").value = user.mobileNumber;
+      document.getElementById("user-form-password").value = "";
+      document.getElementById("user-form-password").required = false;
+      document.getElementById("user-form-role").value = user.role;
+      document.getElementById("user-form-status").value = user.status;
+      document.getElementById("user-form-submit").textContent = "Save User";
+      document.getElementById("user-form-cancel").hidden = false;
+      document.getElementById("user-management-form").scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    const nextStatus = user.archived ? "active" : "archived";
+    if (!window.confirm(`${nextStatus === "archived" ? "Archive" : "Unarchive"} ${user.name}?`)) return;
+    try {
+      const result = await api(`/api/admin/users/${user.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const index = adminUsers.findIndex((candidate) => candidate.id === user.id);
+      adminUsers[index] = result.user;
+      renderAdminUsers();
+      document.getElementById("user-management-message").textContent =
+        nextStatus === "archived" ? "User archived." : "User unarchived.";
+    } catch (error) {
+      document.getElementById("user-management-message").textContent = error.message;
+      document.getElementById("user-management-message").classList.add("error-message");
+    }
   });
   document.getElementById("loyalty-join-button").addEventListener("click", () => {
     if (currentUser?.role === "customer") {
