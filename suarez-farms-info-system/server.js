@@ -2,6 +2,7 @@ const http = require("node:http");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const loyaltyCore = require("./loyalty-core.js");
+const MENU_DATA = require("./menu-data.js");
 const {
   createHash,
   randomBytes,
@@ -798,9 +799,13 @@ function publicMenuItem(item) {
     description: item.description,
     price: item.price,
     available: item.available,
-    photoUrl: item.photoUrl || null,
+    photoUrl: item.photoUrl || item.image || null,
     photoAltText: item.photoAltText || item.name,
-    customizable: beverageCategories.has(item.category || "Other"),
+    customizable: item.image
+      ? item.customizable === true
+      : item.customizable === true || beverageCategories.has(item.category || "Other"),
+    variantLabel: item.variantLabel || null,
+    variants: Array.isArray(item.variants) ? item.variants : null,
   };
 }
 
@@ -1660,11 +1665,10 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === "GET" && pathname === "/api/menu") {
-    const store = await readStore();
     jsonResponse(
       response,
       200,
-      { menu: store.menu.filter((item) => item.available).map((item) => publicMenuItem(item)) },
+      { menu: MENU_DATA.filter((item) => item.available).map((item) => publicMenuItem(item)) },
     );
     return;
   }
@@ -2447,7 +2451,9 @@ async function handleRequest(request, response) {
         const orderItems = [];
         let mealBoxCount = 0;
         for (const requested of body.items) {
-          const item = store.menu.find((candidate) =>
+          const item = MENU_DATA.find((candidate) =>
+            candidate.id === requested.id && candidate.available,
+          ) || store.menu.find((candidate) =>
             candidate.id === requested.id && candidate.available,
           );
           if (!item) {
@@ -2461,7 +2467,8 @@ async function handleRequest(request, response) {
             new Set(addons).size !== addons.length) {
             return { error: "Choose valid add-ons for each drink.", statusCode: 400 };
           }
-          const isCustomizable = publicMenuItem(item).customizable;
+          const isStaticMenuItem = MENU_DATA.includes(item);
+          const isCustomizable = !isStaticMenuItem && publicMenuItem(item).customizable;
           if (!isCustomizable) mealBoxCount += requested.quantity;
           const size = options.size || "12 oz";
           const temperature = options.temperature || "Iced";
@@ -2478,6 +2485,13 @@ async function handleRequest(request, response) {
           if (!isCustomizable && addons.length) {
             return { error: "Add-ons are only available for drinks.", statusCode: 400 };
           }
+          const selectedVariant = isStaticMenuItem && Array.isArray(item.variants)
+            ? item.variants.find((variant) =>
+              variant.id === (options.variant || item.variants[0]?.id))
+            : null;
+          if (isStaticMenuItem && Array.isArray(item.variants) && !selectedVariant) {
+            return { error: "Choose a valid menu option.", statusCode: 400 };
+          }
           const selectedAddons = addons.map((id) =>
             store.addons.find((addon) => addon.id === id && addon.available),
           );
@@ -2488,13 +2502,16 @@ async function handleRequest(request, response) {
             (sum, addon) => sum + Math.round(addon.price * 100),
             0,
           );
+          const unitPrice = selectedVariant ? selectedVariant.price : item.price;
           orderItems.push({
             id: item.id,
             name: item.name,
             description: item.description || "",
-            unitPrice: (Math.round(item.price * 100) + addonTotal) / 100,
+            unitPrice: (Math.round(unitPrice * 100) + addonTotal) / 100,
             quantity: requested.quantity,
-            customizations: isCustomizable ? {
+            customizations: selectedVariant ? {
+              variant: selectedVariant.label,
+            } : isCustomizable ? {
               size,
               temperature,
               milk,

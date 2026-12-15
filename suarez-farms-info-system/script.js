@@ -98,17 +98,19 @@ document.addEventListener("DOMContentLoaded", () => {
   let selectedSubcategory = "All items";
   let adminCategories = [];
   const menuCategoryOrder = [
-    "Coffee",
-    "Frappe",
-    "Rice Meals",
     "Fried Chicken",
-    "Milk Drinks",
-    "Matcha & Tea",
+    "Rice Meal Specials",
+    "Sisig Rice Meal",
+    "Kimchi Series",
+    "Pasta",
+    "Appetizers",
+    "Iced Drinks — Coffee",
+    "Iced Drinks — Iced Milk",
+    "Frappe",
+    "Hot Drinks",
+    "Matcha Series",
     "Soda & Juices",
     "Desserts",
-    "Pasta",
-    "Kimchi Series",
-    "Appetizers",
   ];
   const beverageCategories = new Set([
     "Coffee",
@@ -156,6 +158,14 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const money = (amount) =>
     new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(amount);
+
+  function itemUnitPrice(item, options = {}) {
+    if (options.variant && Array.isArray(item.variants)) {
+      const variant = item.variants.find((candidate) => candidate.id === options.variant);
+      if (variant) return variant.price;
+    }
+    return item.price;
+  }
 
   const loyaltyRequestKey = () => window.crypto && typeof window.crypto.randomUUID === "function"
     ? window.crypto.randomUUID()
@@ -425,7 +435,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!item) return sum;
       const addonCents = (entry.options.addons || []).reduce((addonSum, id) =>
         addonSum + Math.round((addons.find((addon) => addon.id === id)?.price || 0) * 100), 0);
-      return sum + (Math.round(item.price * 100) + addonCents) * entry.quantity;
+      return sum + (Math.round(itemUnitPrice(item, entry.options) * 100) + addonCents) * entry.quantity;
     }, 0);
   }
 
@@ -623,24 +633,37 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const renderItems = (groupItems) => groupItems.map((item) => {
       const photoAltText = item.photoAltText || item.name;
-      const itemPhoto = item.photoUrl
-        ? `<img class="menu-item-photo" src="${escapeHtml(item.photoUrl)}" alt="${escapeHtml(photoAltText)}" loading="lazy" />`
+      const itemPhoto = item.image || item.photoUrl
+        ? `<img class="menu-item-photo" src="${escapeHtml(item.image || item.photoUrl)}" alt="${escapeHtml(photoAltText)}" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false" /><span class="menu-item-photo-fallback" role="img" aria-label="${escapeHtml(photoAltText)}" hidden><span>Photo coming soon</span><strong>${escapeHtml(photoAltText)}</strong></span>`
         : `<span class="menu-item-photo-fallback" role="img" aria-label="${escapeHtml(photoAltText)}"><span>Photo coming soon</span><strong>${escapeHtml(photoAltText)}</strong></span>`;
+      const variantOptions = Array.isArray(item.variants)
+        ? `<label class="menu-variant-field">
+            <span>${escapeHtml(item.variantLabel || "Option")}</span>
+            <select class="menu-variant-select" data-variant-select aria-label="${escapeHtml(item.variantLabel || "Option")} for ${escapeHtml(item.name)}">
+              ${item.variants.map((option) =>
+                `<option value="${escapeHtml(option.id)}">${escapeHtml(option.label)} · ${money(option.price)}</option>`,
+              ).join("")}
+            </select>
+          </label>`
+        : "";
       return `
-        <button class="menu-card add-to-cart" type="button" data-item-id="${escapeHtml(item.id)}" aria-label="${item.customizable ? "Customize" : "Add"} ${escapeHtml(item.name)} ${money(item.price)}">
+        <article class="menu-card" data-item-id="${escapeHtml(item.id)}">
           <span class="menu-item-image-wrap">
             ${itemPhoto}
-            <strong class="menu-price-badge">${money(item.price)}</strong>
+            <strong class="menu-price-badge" data-menu-price>${money(item.price)}</strong>
             <span class="menu-in-cart-badge" data-cart-indicator hidden></span>
           </span>
           <span class="menu-card-details">
             <span class="menu-item-name">${escapeHtml(item.name)}</span>
             <span class="menu-item-description">${escapeHtml(item.description || "Freshly prepared at Suarez Farms.")}</span>
+            ${variantOptions}
             <span class="menu-card-footer">
-              <span class="menu-card-action">${item.customizable ? "Customize" : "Add to order"} <span aria-hidden="true">+</span></span>
+              <button class="menu-card-action add-to-cart" type="button" data-item-id="${escapeHtml(item.id)}" aria-label="Add ${escapeHtml(item.name)} to order">
+                ${item.customizable ? "Customize" : "Add to order"} <span aria-hidden="true">+</span>
+              </button>
             </span>
           </span>
-        </button>
+        </article>
       `;
     }).join("");
     menuGrid.innerHTML = `
@@ -691,8 +714,10 @@ document.addEventListener("DOMContentLoaded", () => {
           .filter(Boolean);
         const customization = item.customizable
           ? [entry.options.size, entry.options.temperature, entry.options.milk, `${entry.options.sugar} sugar`, ...addonNames].filter(Boolean).join(" · ")
-          : "";
-        const unitPrice = item.price + (entry.options.addons || []).reduce((sum, id) =>
+          : entry.options.variant
+            ? item.variants?.find((variant) => variant.id === entry.options.variant)?.label
+            : "";
+        const unitPrice = itemUnitPrice(item, entry.options) + (entry.options.addons || []).reduce((sum, id) =>
           sum + (addons.find((addon) => addon.id === id)?.price || 0), 0);
         return `
           <div class="cart-row">
@@ -743,7 +768,7 @@ document.addEventListener("DOMContentLoaded", () => {
     for (const entry of cart.values()) {
       quantities.set(entry.id, (quantities.get(entry.id) || 0) + entry.quantity);
     }
-    menuGrid.querySelectorAll(".add-to-cart").forEach((card) => {
+    menuGrid.querySelectorAll(".menu-card").forEach((card) => {
       const count = quantities.get(card.dataset.itemId) || 0;
       const badge = card.querySelector("[data-cart-indicator]");
       if (!badge) return;
@@ -766,7 +791,10 @@ document.addEventListener("DOMContentLoaded", () => {
       milk: options.milk || "Whole milk",
       sugar: options.sugar || "100%",
       addons: [...(options.addons || [])].sort(),
-    } : { addons: [] };
+    } : {
+      variant: options.variant || item.variants?.[0]?.id,
+      addons: [],
+    };
     const key = cartKey(id, normalizedOptions);
     const current = cart.get(key);
     if ((current?.quantity || 0) + quantityToAdd > 20) {
@@ -858,6 +886,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const lines = order.items.map((item) => {
       const custom = item.customizations || {};
       const choices = [
+        custom.variant,
         custom.size,
         custom.temperature,
         custom.milk,
@@ -1005,8 +1034,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function loadMenu() {
-    const result = await api("/api/menu");
-    menu = result.menu;
+    menu = (window.MENU_DATA || []).map((item) => ({ ...item }));
     for (const [key, entry] of cart) {
       if (!menu.some((item) => item.id === entry.id)) cart.delete(key);
     }
@@ -1315,6 +1343,7 @@ document.addEventListener("DOMContentLoaded", () => {
     for (const item of order.items) {
       const custom = item.customizations || {};
       addToCart(item.id, {
+        variant: custom.variant,
         size: custom.size,
         temperature: custom.temperature,
         milk: custom.milk,
@@ -1673,7 +1702,20 @@ document.addEventListener("DOMContentLoaded", () => {
     const item = menu.find((candidate) => candidate.id === button.dataset.itemId);
     if (!item) return;
     if (item.customizable) openCustomization(item);
-    else addToCart(item.id);
+    else {
+      const card = button.closest(".menu-card");
+      const selectedVariant = card?.querySelector("[data-variant-select]")?.value;
+      addToCart(item.id, { variant: selectedVariant });
+    }
+  });
+
+  menuGrid.addEventListener("change", (event) => {
+    const select = event.target.closest("[data-variant-select]");
+    if (!select) return;
+    const card = select.closest(".menu-card");
+    const item = menu.find((candidate) => candidate.id === card?.dataset.itemId);
+    const selected = item?.variants?.find((variant) => variant.id === select.value);
+    if (selected) card.querySelector("[data-menu-price]").textContent = money(selected.price);
   });
 
   menuCategorySelect.addEventListener("change", () =>
