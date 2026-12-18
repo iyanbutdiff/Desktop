@@ -189,6 +189,11 @@ function emptyStore() {
     settings: {
       gcash_merchant_name: process.env.GCASH_MERCHANT_NAME || "Suarez Farms",
       gcash_merchant_number: process.env.GCASH_MERCHANT_NUMBER || "",
+      tables_json: JSON.stringify(Array.from({ length: 10 }, (_, index) => ({
+        id: `table-${index + 1}`,
+        name: `Table ${index + 1}`,
+        available: true,
+      }))),
     },
     sessions: [],
     menuCatalogVersion: 0,
@@ -489,6 +494,8 @@ async function writeStore(store) {
         order.verifiedAt || null,
         JSON.stringify({
           orderMode: order.orderMode || "dine_in",
+          tableId: order.tableId || null,
+          notes: order.notes || "",
           packaging: order.packaging || null,
           distanceKm: order.distanceKm ?? null,
           distanceSource: order.distanceSource || "",
@@ -894,6 +901,27 @@ function storefrontPaymentConfig(settings) {
     deliveryEnabled: settings.delivery_enabled !== "false",
     messengerUrl: process.env.SUAREZ_MESSENGER_URL || "https://m.me/SuarezFarms",
   };
+}
+
+function storeTables(settings) {
+  const raw = settings?.tables_json;
+  let tables = [];
+  if (raw === undefined || raw === null || raw === "") {
+    return Array.from({ length: 10 }, (_, index) => ({
+      id: `table-${index + 1}`,
+      name: `Table ${index + 1}`,
+      available: true,
+    }));
+  }
+  try {
+    tables = typeof raw === "string" ? JSON.parse(raw) : Array.isArray(raw) ? raw : [];
+  } catch {
+    tables = [];
+  }
+  if (!Array.isArray(tables)) tables = [];
+  return tables.filter((table) =>
+    table && typeof table.id === "string" && typeof table.name === "string",
+  ).map((table) => ({ id: table.id, name: table.name, available: table.available !== false }));
 }
 
 function deliveryRateFor(date = new Date()) {
@@ -1711,6 +1739,41 @@ async function handleRequest(request, response) {
   if (request.method === "GET" && pathname === "/api/storefront-config") {
     const store = await readStore();
     jsonResponse(response, 200, storefrontPaymentConfig(store.settings));
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/tables") {
+    const store = await readStore();
+    jsonResponse(response, 200, { tables: storeTables(store.settings) });
+    return;
+  }
+
+  if (request.method === "GET" && pathname === "/api/admin/tables") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const store = await readStore();
+    jsonResponse(response, 200, { tables: storeTables(store.settings) });
+    return;
+  }
+
+  if (request.method === "PUT" && pathname === "/api/admin/tables") {
+    if (!(await requireRole(request, response, "admin"))) return;
+    const body = await readJson(request);
+    if (!Array.isArray(body.tables) || body.tables.length > 100 ||
+      body.tables.some((table) =>
+        !table || typeof table.id !== "string" || !validText(table.name, 40) ||
+        typeof table.available !== "boolean")) {
+      sendError(response, 400, "Provide valid table IDs, names, and availability.");
+      return;
+    }
+    const tables = body.tables.map((table) => ({
+      id: table.id,
+      name: table.name.trim(),
+      available: table.available,
+    }));
+    await updateStore((store) => {
+      store.settings.tables_json = JSON.stringify(tables);
+    });
+    jsonResponse(response, 200, { tables });
     return;
   }
 
@@ -2574,8 +2637,17 @@ async function handleRequest(request, response) {
     }
     const customer = session?.user.role === "customer" ? session.user : null;
     const body = await readJson(request);
-    if (!["dine_in", "takeout", "delivery"].includes(body.orderMode)) {
-      sendError(response, 400, "Choose dine in, take out, or delivery.");
+    if (!["dine_in", "reserve_table", "takeout", "delivery"].includes(body.orderMode)) {
+      sendError(response, 400, "Choose dine in, reserve table, take out, or delivery.");
+      return;
+    }
+    if (body.orderMode === "reserve_table" &&
+      (typeof body.tableId !== "string" || !body.tableId)) {
+      sendError(response, 400, "Choose an available table for your reservation.");
+      return;
+    }
+    if (body.notes !== undefined && (typeof body.notes !== "string" || body.notes.length > 500)) {
+      sendError(response, 400, "Notes must be 500 characters or fewer.");
       return;
     }
     if (!["gcash", "cash"].includes(body.paymentMethod) ||
@@ -2639,6 +2711,12 @@ async function handleRequest(request, response) {
     let result;
     try {
       result = await updateStore((store) => {
+        if (body.orderMode === "reserve_table") {
+          const table = storeTables(store.settings).find((entry) => entry.id === body.tableId);
+          if (!table || !table.available) {
+            return { error: "That table is no longer available.", statusCode: 409 };
+          }
+        }
         if (body.paymentMethod === "gcash" &&
           store.orders.some((order) => order.gcashReference === body.gcashReference.trim())) {
           return {
@@ -2771,6 +2849,8 @@ async function handleRequest(request, response) {
             : body.customerEmail.trim().toLowerCase(),
           items: orderItems,
           orderMode: body.orderMode,
+          tableId: body.orderMode === "reserve_table" ? body.tableId : null,
+          notes: typeof body.notes === "string" ? body.notes.trim() : "",
           packaging,
           distanceKm: body.orderMode === "delivery" ? body.distanceKm : null,
           distanceSource: body.orderMode === "delivery"
@@ -2793,6 +2873,12 @@ async function handleRequest(request, response) {
             ? createHash("sha256").update(guestTrackingToken).digest("hex")
             : null,
         };
+        if (body.orderMode === "reserve_table") {
+          const tables = storeTables(store.settings).map((table) =>
+            table.id === body.tableId ? { ...table, available: false } : table,
+          );
+          store.settings.tables_json = JSON.stringify(tables);
+        }
         if (rewardRedemption) {
           rewardRedemption.status = "applied";
           rewardRedemption.orderId = order.id;

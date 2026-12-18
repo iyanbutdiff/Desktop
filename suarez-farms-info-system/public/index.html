@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Suarez Farms | Coffee Shop in Naujan</title>
+    <meta
+      name="description"
+      content="Visit Suarez Farms, a cozy coffee shop in Naujan, Oriental Mindoro, with fresh air and beautiful views of Mount Halcon and the surrounding rice fields."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Poppins:wght@400;500;600;700;800&family=Playfair+Display:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <div class="brand-wrap">
+          <img class="brand-mark" src="assets/suarez-farms-logo.jpg" alt="Suarez Farms profile logo" />
+          <div>
+            <p class="eyebrow">Coffee shop · Naujan</p>
+            <h1>Suarez Farms</h1>
+          </div>
+        </div>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a href="#overview">Overview</a>
+          <a href="#loyalty">Loyalty Program</a>
+          <a href="#special-items">Special Items</a>
+          <a href="#orders">Orders</a>
+          <a href="#contacts">Contacts</a>
+          <a href="#photos">Photos</a>
+        </nav>
+        <div class="top-actions">
+          <a id="account-button" class="secondary-btn" href="#login">Login</a>
+          <button id="logout-button" class="secondary-btn" type="button" hidden>Sign out</button>
+          <a class="secondary-btn header-icon-link facebook-icon-link" href="https://web.facebook.com/SuarezFarms" target="_blank" rel="noreferrer" aria-label="Visit Suarez Farms on Facebook" title="Facebook">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13.4 21v-8h2.7l.4-3.1h-3.1v-2c0-.9.3-1.5 1.6-1.5h1.6V3.6c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1v2.3H7.5V13h2.7v8z" /></svg>
+          </a>
+          <a class="primary-btn header-icon-link phone-icon-link" href="tel:+639989877203" aria-label="Call Suarez Farms at 0998 987 7203" title="Call Suarez Farms">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6.6 2.8 9.4 2c.7-.2 1.4.2 1.6.9l1 3.5c.2.6 0 1.2-.5 1.6l-1.8 1.4a14.2 14.2 0 0 0 4.9 4.9l1.4-1.8c.4-.5 1-.7 1.6-.5l3.5 1c.7.2 1.1.9.9 1.6l-.8 2.8c-.2.7-.8 1.1-1.5 1.1C10.7 18.5 5.5 13.3 5.5 4.3c0-.7.4-1.3 1.1-1.5Z" /></svg>
+          </a>
+        </div>
+      </header>
+
+      <main>
+        <section id="overview" class="page-view" data-page-view="overview" aria-label="Overview">
+          <div class="hero">
+          <div class="hero-copy">
+            <span class="status-pill">A cozy coffee shop in Naujan</span>
+            <h2>Good coffee, fresh air, and a <span class="hero-highlight">view worth slowing down for.</span></h2>
+            <p>
+              Take a break at Suarez Farms, a cozy café with a relaxing countryside
+              atmosphere and breathtaking views of Mount Halcon and the rice fields
+              of Oriental Mindoro.
+            </p>
+            <div class="cta-row">
+              <a class="primary-btn" href="#orders">Browse orders</a>
+              <a class="secondary-btn" href="#special-items">View special items</a>
+              <a class="secondary-btn" href="#photos">Explore photos</a>
+            </div>
+          </div>
+
+          <div class="experience-card">
+            <p class="eyebrow">The Suarez Farms experience</p>
+            <h3>A café escape surrounded by nature</h3>
+            <ul>
+              <li>Coffee shop in Naujan, Oriental Mindoro</li>
+              <li>Fresh air and a relaxed atmosphere</li>
+              
+            </ul>
+            <a href="https://web.facebook.com/SuarezFarms" target="_blank" rel="noreferrer">See the latest on Facebook →</a>
+          </div>
+          </div>
+          <section id="landing-announcements" class="landing-announcements" aria-labelledby="landing-announcements-title" hidden>
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">From the shop</p>
+                <h3 id="landing-announcements-title">Announcements</h3>
+              </div>
+            </div>
+            <div id="landing-announcement-list" class="announcement-list"></div>
+          </section>
+          <section id="about" class="panel about-panel overview-about">
+            <div class="section-heading narrow">
+              <h3>About Suarez Farms</h3>
+            </div>
+            <p>
+              Suarez Farms is a cozy café in Naujan, Oriental Mindoro, made for
+              slowing down, enjoying coffee, and taking in the fresh countryside air.
+            </p>
+          </section>
+        </section>
+
+        <section id="loyalty" class="page-view loyalty-page" data-page-view="loyalty" aria-label="Loyalty Program" hidden>
+          <section class="loyalty-hero">
+            <img class="loyalty-logo" src="assets/carabao-stars-logo.jpg" alt="Suarez Farms Carabao Stars circular carabao emblem" />
+            <p class="eyebrow">Suarez Farms rewards</p>
+            <h2>Suarez Farms Carabao Stars</h2>
+            <p class="loyalty-tagline">Every Purchase Brings You Closer to a Reward!</p>
+            <div class="loyalty-hero-actions">
+              <button id="loyalty-join-button" class="primary-btn" type="button">Join Carabao Stars</button>
+              <a class="secondary-btn" href="#login">Sign in</a>
+            </div>
+          </section>
+          <section class="loyalty-content">
+            <article class="panel loyalty-instructions">
+              <p class="eyebrow">Getting started</p>
+              <h3>How to join and enjoy your rewards</h3>
+              <ol class="loyalty-steps">
+                <li><strong>Create an account.</strong> Your Carabao Stars membership is created automatically when you register with your full name and a unique mobile number. Email is optional. Sign in to view your account.</li>
+                <li><strong>Shop as usual.</strong> Earn on eligible food and beverage purchases for dine-in, takeout, delivery, and advance orders or reservations after the order is completed and payment is confirmed.</li>
+                <li><strong>Follow your stars.</strong> Check your balance, progress, reward vouchers, history, and batch expiration dates in <strong>MY CARABAO STARS</strong>.</li>
+                <li><strong>Choose a reward.</strong> Redeem stars for a ₱20, ₱50, or ₱100 discount, or save 350 stars for a Personalized Suarez Farms Mug.</li>
+              </ol>
+            </article>
+            <article class="panel loyalty-earning">
+              <p class="eyebrow">Earning Carabao Stars</p>
+              <h3>Every ₱200 in eligible spend earns 1 Star</h3>
+              <div class="loyalty-example-grid">
+                <p>₱200 <strong>1 Star</strong></p><p>₱400 <strong>2 Stars</strong></p>
+                <p>₱600 <strong>3 Stars</strong></p><p>₱1,000 <strong>5 Stars</strong></p>
+                <p>₱2,000 <strong>10 Stars</strong></p><p>₱5,000 <strong>25 Stars</strong></p>
+              </div>
+              <p>A remainder below ₱200 carries toward your next Star: ₱350 earns 1 Star and carries ₱150; your next eligible ₱50 purchase earns another Star.</p>
+              <p>Delivery fees, tips, cancelled orders, refunded amounts, and the portion paid with a loyalty discount or reward do not earn Stars. Stars are credited only after order completion and confirmed payment. Stars have no cash value and cannot be transferred.</p>
+            </article>
+            <article class="panel loyalty-rewards">
+              <p class="eyebrow">Rewards</p>
+              <h3>Redeem your Stars</h3>
+              <div class="loyalty-reward-grid">
+                <article><strong>20 Stars</strong><span>₱20 Discount</span></article>
+                <article><strong>50 Stars</strong><span>₱50 Discount</span></article>
+                <article><strong>100 Stars</strong><span>₱100 Discount</span></article>
+                <article><strong>350 Stars</strong><span>1 Personalized Suarez Farms Mug</span></article>
+              </div>
+              <p>Only one loyalty reward type may be redeemed per transaction. Discounted portions do not earn Stars. Redeemed Stars cannot be reused. Cancelled or refunded orders reverse associated Stars and reward adjustments. Mug Stars are deducted when the claim is confirmed; each mug claim is recorded to prevent duplicate claims.</p>
+            </article>
+            <article class="panel loyalty-expiration">
+              <p class="eyebrow">A friendly reminder</p>
+              <h3>Each Star batch is valid for 12 months</h3>
+              <p>Every earning batch expires on its own date, 12 months after it was earned. For example, Stars earned January 10, 2027 expire January 10, 2028 if unused. Earlier expirations do not remove newer, unexpired batches.</p>
+            </article>
+          </section>
+          <section id="loyalty-membership-register" class="panel loyalty-member-dashboard" hidden>
+            <p class="eyebrow">Profile needed</p>
+            <h3>Activate your Carabao Stars membership</h3>
+            <p>This account needs a valid mobile number. Add one below and your membership will be created automatically. Email is optional.</p>
+            <form id="loyalty-membership-form" class="loyalty-settings-form">
+              <label class="field-label" for="loyalty-register-name">Full name</label>
+              <input id="loyalty-register-name" type="text" maxlength="80" autocomplete="name" required />
+              <label class="field-label" for="loyalty-register-mobile">Mobile number</label>
+              <input id="loyalty-register-mobile" type="tel" inputmode="tel" maxlength="16" placeholder="09XXXXXXXXX" autocomplete="tel" required />
+              <label class="field-label" for="loyalty-register-email">Email address (optional)</label>
+              <input id="loyalty-register-email" type="email" maxlength="254" autocomplete="email" />
+              <button class="primary-btn" type="submit">Save and activate membership</button>
+              <p id="loyalty-register-message" class="notice" role="status" aria-live="polite"></p>
+            </form>
+          </section>
+          <section id="loyalty-member-dashboard" class="panel loyalty-member-dashboard" aria-labelledby="loyalty-dashboard-title" hidden>
+            <div class="section-heading">
+              <div><p class="eyebrow">Your rewards account</p><h3 id="loyalty-dashboard-title">MY CARABAO STARS</h3></div>
+              <strong id="loyalty-membership-id" class="loyalty-membership-id"></strong>
+            </div>
+            <div id="loyalty-dashboard-content"></div>
+            <p id="loyalty-message" class="notice" role="status" aria-live="polite"></p>
+          </section>
+        </section>
+
+        <section id="special-items" class="page-view" data-page-view="special-items" aria-label="Special Items" hidden>
+          <section class="special-items-page">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Limited-time offerings</p>
+                <h2>Special Items</h2>
+                <p>Discover upcoming and current specials from Suarez Farms.</p>
+              </div>
+            </div>
+            <div id="special-items-list" class="special-items-grid" aria-live="polite"></div>
+          </section>
+        </section>
+
+        <section id="orders" class="page-view" data-page-view="orders" aria-label="Orders" hidden>
+          <p id="store-message" class="notice" role="status" aria-live="polite"></p>
+
+          <div id="customer-storefront">
+            <section id="menu" class="ordering-section">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Made fresh at Suarez Farms</p>
+                  <h3>Order from our menu</h3>
+                </div>
+                <button id="cart-toggle" class="primary-btn cart-toggle" type="button" aria-controls="cart-panel" aria-expanded="false">
+                  Your cart <span id="cart-count" class="cart-count" aria-live="polite">0 items</span>
+                </button>
+              </div>
+              <div class="menu-intro-heading kiosk-intro">
+                <div>
+                  <h4>What would you like today?</h4>
+                  <p>Browse by group. Your cart stays visible as you add items.</p>
+                </div>
+                <span class="kiosk-price-note">Prices in PHP</span>
+              </div>
+              <div class="store-layout menu-storefront">
+                <nav id="menu-categories" class="menu-categories" aria-label="Menu categories"></nav>
+                <div id="menu-grid" class="menu-grid" aria-live="polite"></div>
+                <aside id="cart-panel" class="cart-drawer" aria-labelledby="cart-title" aria-hidden="true" hidden>
+                  <div class="cart-drawer-header">
+                    <div>
+                      <p class="eyebrow">Your selection</p>
+                      <h2 id="cart-title">Your cart</h2>
+                    </div>
+                    <button id="cart-close" class="dialog-close" type="button" aria-label="Close cart">×</button>
+                  </div>
+                  <div id="cart-items" class="cart-items" aria-live="polite"></div>
+                  <div class="cart-drawer-footer">
+                    <div id="cart-order-mode-summary" class="cart-order-mode-summary" hidden>
+                      <span>Order type: <strong id="cart-order-mode-label"></strong></span>
+                      <button id="cart-change-order-mode" class="text-button" type="button">Change</button>
+                    </div>
+                    <p class="cart-total"><span>Total</span><strong id="cart-total">₱0.00</strong></p>
+                    <button id="checkout-start" class="primary-btn checkout-button" type="button" disabled>Continue to GCash</button>
+                    <p class="checkout-help">GCash only. You will need your 13-digit transaction reference.</p>
+                  </div>
+                </aside>
+              </div>
+            </section>
+
+            <section id="order-history" class="admin-section customer-order-history">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Order tracking</p>
+                  <h3>Your orders</h3>
+                </div>
+              </div>
+              <div class="order-history-layout">
+                <section class="panel guest-lookup-panel" aria-labelledby="guest-lookup-title">
+                  <h4 id="guest-lookup-title">Find an order</h4>
+                  <p>Enter the 13-digit GCash reference number used at checkout.</p>
+                  <form id="guest-order-lookup-form" class="lookup-form">
+                    <label class="field-label" for="guest-order-reference">GCash reference number</label>
+                    <input id="guest-order-reference" name="reference" type="text" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autocomplete="off" required />
+                    <button class="secondary-btn" type="submit">Look up order</button>
+                  </form>
+                  <p id="guest-lookup-message" class="notice" role="status" aria-live="polite"></p>
+                  <div id="guest-order-result" class="guest-order-result"></div>
+                </section>
+                <section id="account-order-history" class="panel" aria-labelledby="account-orders-title" hidden>
+                  <h4 id="account-orders-title">Account order history</h4>
+                  <div id="customer-orders" class="order-list"></div>
+                </section>
+              </div>
+            </section>
+          </div>
+
+          <section id="admin-dashboard" class="admin-section admin-workspace" hidden>
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Protected workspace</p>
+                <h3>Store management</h3>
+              </div>
+            </div>
+            <nav id="admin-page-navigation" class="admin-page-navigation" aria-label="Admin dashboard pages">
+              <button class="admin-page-link active" type="button" data-admin-page-link="overview" aria-current="page">Overview</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="loyalty-members">Loyalty members</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="loyalty-reports">Loyalty reports</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="loyalty-settings">Loyalty settings</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="orders">Orders</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="users">User Management</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="menu">Menu</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="delivery">Delivery</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="tables">Tables</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="announcements">Announcements</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="special-items">Special Items</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="payment">Payment setup</button>
+            </nav>
+            <div id="admin-page-overview" data-admin-page="overview" aria-label="Store performance">
+              <div class="admin-kpis">
+                <article class="panel"><span>Today's revenue</span><strong id="today-revenue">₱0.00</strong></article>
+                <article class="panel"><span>Pending verification</span><strong id="pending-verifications">0</strong></article>
+                <article class="panel"><span>Total orders</span><strong id="total-orders">0</strong></article>
+                <article class="panel"><span>Best-selling item</span><strong id="best-selling-item">—</strong></article>
+              </div>
+              <section class="panel sales-dashboard">
+                <div class="sales-dashboard-heading">
+                  <div>
+                    <p class="eyebrow">Last 7 days</p>
+                    <h3>Sales &amp; Revenue</h3>
+                  </div>
+                  <button id="delete-all-orders" class="danger-btn" type="button">Delete All Test Orders</button>
+                </div>
+                <p id="delete-orders-feedback" class="notice" role="status" aria-live="polite"></p>
+                <div class="sales-dashboard-grid">
+                  <article class="sales-chart-panel">
+                    <div class="sales-chart-heading">
+                      <h4>Daily sales and revenue</h4>
+                      <div class="sales-chart-legend">
+                        <span><i class="revenue-key"></i> Revenue</span>
+                        <span><i class="orders-key"></i> Orders</span>
+                      </div>
+                    </div>
+                    <div id="sales-chart" class="sales-chart" aria-label="Daily sales and revenue chart"></div>
+                  </article>
+                  <article class="top-items-panel">
+                    <h4>Most-selling items</h4>
+                    <div id="top-items-chart" class="top-items-chart" aria-label="Most-selling items chart"></div>
+                  </article>
+                </div>
+              </section>
+            </div>
+            <section id="admin-page-users" class="panel user-management-panel" data-admin-page="users" hidden>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Admin controls</p>
+                  <h3>User Management</h3>
+                  <p>Archive test accounts without deleting their order history.</p>
+                </div>
+              </div>
+              <form id="user-management-form" class="user-management-form">
+                <input id="user-form-id" type="hidden" />
+                <label class="field-label" for="user-form-name">Name</label>
+                <input id="user-form-name" type="text" maxlength="80" required />
+                <label class="field-label" for="user-form-email">Email (optional)</label>
+                <input id="user-form-email" type="email" maxlength="254" />
+                <label class="field-label" for="user-form-mobile">Mobile number</label>
+                <input id="user-form-mobile" type="tel" inputmode="tel" maxlength="16" placeholder="09XXXXXXXXX" required />
+                <label class="field-label" for="user-form-password">Password</label>
+                <input id="user-form-password" type="password" minlength="8" maxlength="128" />
+                <label class="field-label" for="user-form-role">Role</label>
+                <select id="user-form-role">
+                  <option value="customer">Customer</option>
+                  <option value="admin">Admin</option>
+                </select>
+                <label class="field-label" for="user-form-status">Status</label>
+                <select id="user-form-status">
+                  <option value="active">Active</option>
+                  <option value="archived">Archived</option>
+                </select>
+                <div class="form-actions">
+                  <button id="user-form-submit" class="primary-btn" type="submit">Create User</button>
+                  <button id="user-form-cancel" class="secondary-btn" type="button" hidden>Cancel edit</button>
+                </div>
+                <p id="user-management-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+              <div class="user-management-filters">
+                <label class="field-label" for="user-management-search">Search name, email, mobile, or role</label>
+                <input id="user-management-search" type="search" placeholder="Search users" />
+                <label class="field-label" for="user-management-status">Status</label>
+                <select id="user-management-status">
+                  <option value="active">Active</option>
+                  <option value="archived">Archived</option>
+                  <option value="all">All</option>
+                </select>
+                <label class="field-label" for="user-management-role">Role</label>
+                <select id="user-management-role">
+                  <option value="all">All roles</option>
+                  <option value="customer">Customer</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div id="user-management-list" class="user-management-list"></div>
+            </section>
+            <section id="admin-page-loyalty-members" class="panel loyalty-admin-panel" data-admin-page="loyalty-members" hidden>
+              <div class="section-heading"><div><p class="eyebrow">Member care</p><h3>Carabao Stars members</h3></div></div>
+              <label class="field-label" for="loyalty-member-search">Search by name, mobile, or membership ID</label>
+              <input id="loyalty-member-search" type="search" placeholder="Search Carabao Stars members" />
+              <div id="loyalty-admin-members" class="loyalty-admin-members"></div>
+              <form id="loyalty-pos-form" class="loyalty-adjust-form">
+                <h4>Cashier · Record a completed POS order</h4>
+                <label class="field-label" for="loyalty-pos-member">Member mobile or membership ID</label>
+                <input id="loyalty-pos-member" name="memberId" maxlength="64" required />
+                <label class="field-label" for="loyalty-pos-reference">Order reference (required for duplicate protection)</label>
+                <input id="loyalty-pos-reference" name="reference" maxlength="64" required />
+                <label class="field-label" for="loyalty-pos-type">Order type</label>
+                <select id="loyalty-pos-type" name="orderType" required>
+                  <option value="Dine-in">Dine-in</option>
+                  <option value="Takeout">Takeout</option>
+                  <option value="Delivery">Delivery</option>
+                  <option value="Advance order/reservation">Advance order/reservation</option>
+                </select>
+                <label class="field-label" for="loyalty-pos-spend">Eligible food and beverage spend (₱)</label>
+                <input id="loyalty-pos-spend" name="eligibleSpend" type="number" min="0" max="1000000" step="0.01" required />
+                <label class="checkbox-label"><input id="loyalty-pos-payment-confirmed" type="checkbox" required /> Payment confirmed</label>
+                <label class="checkbox-label"><input id="loyalty-pos-order-completed" type="checkbox" required /> Order completed</label>
+                <button class="primary-btn" type="submit">Credit eligible Stars</button>
+                <p id="loyalty-pos-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+              <form id="loyalty-adjust-form" class="loyalty-adjust-form">
+                <h4>Manual Star adjustment</h4>
+                <label class="field-label" for="loyalty-adjust-member">Member ID or membership ID</label>
+                <input id="loyalty-adjust-member" name="memberId" maxlength="64" required />
+                <label class="field-label" for="loyalty-adjust-stars">Stars to add or deduct (use a negative number to deduct)</label>
+                <input id="loyalty-adjust-stars" name="starsDelta" type="number" min="-10000" max="10000" step="1" required />
+                <label class="field-label" for="loyalty-adjust-reason">Required reason</label>
+                <textarea id="loyalty-adjust-reason" name="reason" maxlength="500" required></textarea>
+                <button class="primary-btn" type="submit">Save adjustment</button>
+                <p id="loyalty-admin-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+            </section>
+            <section id="admin-page-loyalty-reports" class="panel loyalty-admin-panel" data-admin-page="loyalty-reports" hidden>
+              <div class="section-heading"><div><p class="eyebrow">Program performance</p><h3>Carabao Stars reports</h3></div></div>
+              <div class="loyalty-report-filters">
+                <label class="field-label" for="loyalty-report-month">Month</label><input id="loyalty-report-month" type="month" />
+                <label class="field-label" for="loyalty-report-year">Year</label><input id="loyalty-report-year" type="number" min="2020" max="2200" placeholder="2027" />
+                <label class="field-label" for="loyalty-report-from">From</label><input id="loyalty-report-from" type="date" />
+                <label class="field-label" for="loyalty-report-to">To</label><input id="loyalty-report-to" type="date" />
+                <button id="loyalty-report-run" class="secondary-btn" type="button">Update report</button>
+              </div>
+              <div id="loyalty-report-summary" class="loyalty-report-summary"></div>
+              <h4>Purchase and redemption history</h4>
+              <div id="loyalty-report-history" class="loyalty-report-history"></div>
+            </section>
+            <section id="admin-page-loyalty-settings" class="panel loyalty-admin-panel" data-admin-page="loyalty-settings" hidden>
+              <div class="section-heading"><div><p class="eyebrow">Program rules</p><h3>Carabao Stars settings</h3></div></div>
+              <form id="loyalty-settings-form" class="loyalty-settings-form">
+                <label class="field-label" for="loyalty-star-unit">Eligible spend per Star (₱)</label><input id="loyalty-star-unit" name="starUnitAmount" type="number" min="1" max="100000" step="0.01" required />
+                <label class="field-label" for="loyalty-expiration-months">Batch expiration (months)</label><input id="loyalty-expiration-months" name="expirationMonths" type="number" min="1" max="120" step="1" required />
+                <label class="field-label" for="loyalty-mug-stars">Mug claim Stars</label><input id="loyalty-mug-stars" name="mugRequiredStars" type="number" min="1" max="100000" step="1" required />
+                <label class="field-label" for="loyalty-mug-cost">Mug production cost estimate (₱)</label><input id="loyalty-mug-cost" name="mugProductionCost" type="number" min="0" max="100000" step="0.01" required />
+                <h4>Reward tiers, availability, descriptions, and image URLs</h4>
+                <div id="loyalty-reward-settings" class="loyalty-reward-settings"></div>
+                <button id="loyalty-add-reward" class="secondary-btn" type="button">Add reward tier</button>
+                <button class="primary-btn" type="submit">Save settings prospectively</button>
+                <p id="loyalty-settings-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+            </section>
+
+            <section id="admin-page-delivery" class="panel order-controls-panel" data-admin-page="delivery" hidden>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Order availability</p>
+                  <h3>Rider availability</h3>
+                </div>
+              </div>
+              <label class="checkbox-label rider-toggle-label">
+                <input id="rider-availability-toggle" type="checkbox" />
+                Delivery orders are available
+              </label>
+              <p id="rider-availability-message" class="notice" role="status" aria-live="polite"></p>
+            </section>
+
+            <section id="admin-page-tables" class="panel tables-admin-panel" data-admin-page="tables" hidden>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Dine-in availability</p>
+                  <h3>Table management</h3>
+                  <p>Add or remove tables and toggle whether customers can reserve them.</p>
+                </div>
+              </div>
+              <form id="table-add-form" class="table-add-form">
+                <label class="field-label" for="table-name">Table name or number</label>
+                <input id="table-name" type="text" maxlength="40" required />
+                <button class="primary-btn" type="submit">Add table</button>
+              </form>
+              <p id="table-admin-message" class="notice" role="status" aria-live="polite"></p>
+              <div id="admin-table-list" class="admin-table-list"></div>
+            </section>
+
+            <section id="admin-page-announcements" class="panel announcements-admin-panel" data-admin-page="announcements" hidden>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Store updates</p>
+                  <h3>Announcements</h3>
+                </div>
+              </div>
+              <form id="announcement-form" class="announcement-form">
+                <input id="announcement-id" type="hidden" />
+                <label class="field-label" for="announcement-title">Title</label>
+                <input id="announcement-title" name="title" type="text" maxlength="100" required />
+                <label class="field-label" for="announcement-content">Message</label>
+                <textarea id="announcement-content" name="content" maxlength="1000" rows="4" required></textarea>
+                <label class="checkbox-label"><input id="announcement-active" type="checkbox" checked /> Published on landing page</label>
+                <div class="form-actions">
+                  <button class="primary-btn" type="submit">Save announcement</button>
+                  <button id="cancel-announcement-edit" class="secondary-btn" type="button" hidden>Cancel edit</button>
+                </div>
+                <p id="announcement-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+              <div id="admin-announcement-list" class="admin-announcement-list"></div>
+            </section>
+
+            <section id="admin-page-special-items" class="panel special-items-admin-panel" data-admin-page="special-items" hidden>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Limited-time offerings</p>
+                  <h3>Manage special items</h3>
+                </div>
+              </div>
+              <form id="special-item-form" class="special-item-form">
+                <label class="field-label" for="special-item-name">Product name</label>
+                <input id="special-item-name" name="name" type="text" maxlength="100" required />
+                <label class="field-label" for="special-item-price">Price (₱)</label>
+                <input id="special-item-price" name="price" type="number" min="0.01" max="100000" step="0.01" required />
+                <label class="field-label" for="special-item-description">Description</label>
+                <textarea id="special-item-description" name="description" maxlength="1000" rows="4" required></textarea>
+                <label class="field-label" for="special-item-starts-at">Sale starts (your local time)</label>
+                <input id="special-item-starts-at" name="startsAt" type="datetime-local" required />
+                <label class="checkbox-label"><input id="special-item-active" type="checkbox" checked /> Show on Special Items page</label>
+                <div class="form-actions">
+                  <button class="primary-btn" type="submit">Save special item</button>
+                  <button id="cancel-special-item-edit" class="secondary-btn" type="button" hidden>Cancel edit</button>
+                </div>
+                <p id="special-item-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+              <div id="admin-special-items-list" class="admin-special-items-list"></div>
+            </section>
+
+            <section id="admin-page-payment" class="panel gcash-settings-panel" data-admin-page="payment" hidden>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Payment setup</p>
+                  <h3>GCash merchant details</h3>
+                </div>
+              </div>
+              <form id="gcash-settings-form" class="gcash-settings-form">
+                <div>
+                  <label class="field-label" for="gcash-merchant-name">Merchant name</label>
+                  <input id="gcash-merchant-name" name="merchantName" type="text" maxlength="80" required />
+                </div>
+                <div>
+                  <label class="field-label" for="gcash-merchant-number">GCash number</label>
+                  <input id="gcash-merchant-number" name="merchantNumber" type="tel" inputmode="tel" placeholder="09XXXXXXXXX" />
+                </div>
+                <div>
+                  <label class="field-label" for="gcash-qr-upload">GCash QR image</label>
+                  <input id="gcash-qr-upload" name="qrImage" type="file" accept="image/jpeg,image/png,image/webp" />
+                </div>
+                <img id="gcash-qr-preview" class="gcash-qr-preview" alt="GCash QR preview" hidden />
+                <button class="primary-btn" type="submit">Save payment details</button>
+                <p id="gcash-settings-message" class="notice" role="status" aria-live="polite"></p>
+              </form>
+            </section>
+
+            <section id="admin-page-orders" class="panel admin-orders-panel" data-admin-page="orders" hidden>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Transactions</p>
+                  <h3>Incoming orders</h3>
+                </div>
+              </div>
+              <div class="admin-order-filters">
+                <label class="field-label" for="admin-order-search">Search orders</label>
+                <input id="admin-order-search" type="search" placeholder="Customer, order ID, or GCash reference" />
+                <label class="field-label" for="admin-order-status-filter">Order status</label>
+                <select id="admin-order-status-filter">
+                  <option value="">All statuses</option>
+                  <option value="pending_verification">Pending Verification</option>
+                  <option value="received">Received</option>
+                  <option value="preparing">Preparing</option>
+                  <option value="ready">Ready</option>
+                  <option value="completed">Completed</option>
+                  <option value="cancelled">Cancelled</option>
+                </select>
+                <label class="field-label" for="admin-payment-filter">Payment</label>
+                <select id="admin-payment-filter">
+                  <option value="">All payments</option>
+                  <option value="pending">Pending</option>
+                  <option value="pending_at_counter">Due at counter</option>
+                  <option value="paid">Verified</option>
+                  <option value="rejected">Rejected</option>
+                </select>
+              </div>
+              <div class="admin-table-wrap">
+                <table class="admin-orders-table">
+                  <thead>
+                    <tr><th>Order / Customer</th><th>Items</th><th>Total</th><th>GCash reference</th><th>Status / action</th></tr>
+                  </thead>
+                  <tbody id="admin-orders"></tbody>
+                </table>
+              </div>
+            </section>
+
+            <div id="admin-page-menu" class="admin-layout" data-admin-page="menu" hidden>
+              <section class="panel">
+                <h4 id="menu-form-title">Add a menu item</h4>
+                <form id="menu-form" class="menu-form">
+                  <input id="menu-item-id" type="hidden" />
+                  <label class="field-label" for="menu-name">Item name</label>
+                  <input id="menu-name" name="name" type="text" maxlength="80" required />
+                  <label class="field-label" for="menu-category">Category</label>
+                  <select id="menu-category" name="category" required>
+                    <option value="">Select a category</option>
+                    <option value="__new__">Create a new category…</option>
+                  </select>
+                  <label id="menu-new-category-label" class="field-label" for="menu-new-category" hidden>New category name</label>
+                  <input id="menu-new-category" name="newCategory" type="text" maxlength="40" placeholder="e.g. Frappe" hidden />
+                  <label class="field-label" for="menu-subcategory">Subcategory (optional)</label>
+                  <input id="menu-subcategory" name="subcategory" type="text" maxlength="40" placeholder="e.g. Iced Coffee" />
+                  <label class="field-label" for="menu-description">Description</label>
+                  <textarea id="menu-description" name="description" maxlength="240" rows="3"></textarea>
+                  <label class="field-label" for="menu-price">Price (₱)</label>
+                  <input id="menu-price" name="price" type="number" min="0.01" max="100000" step="0.01" required />
+                  <label class="field-label" for="menu-photo-alt-text">Photo alt text</label>
+                  <input id="menu-photo-alt-text" name="photoAltText" type="text" maxlength="160" placeholder="Describe the item photo" />
+                  <label class="field-label" for="menu-photo">Item photo</label>
+                  <input id="menu-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" />
+                  <p class="upload-help">JPG, PNG or WebP · up to 5 MB. Optional.</p>
+                  <div id="menu-photo-placeholder" class="menu-photo-placeholder">No photo selected. Add an image here whenever you are ready.</div>
+                  <img id="menu-photo-preview" class="menu-photo-preview" alt="Menu item photo preview" hidden />
+                  <label id="remove-photo-label" class="checkbox-label" hidden>
+                    <input id="remove-menu-photo" type="checkbox" /> Remove current photo
+                  </label>
+                  <label class="checkbox-label"><input id="menu-available" type="checkbox" checked /> In stock</label>
+                  <div class="form-actions">
+                    <button class="primary-btn" type="submit">Save menu item</button>
+                    <button id="cancel-menu-edit" class="secondary-btn" type="button" hidden>Cancel edit</button>
+                  </div>
+                </form>
+                <h4 class="subheading">Current menu</h4>
+                <div id="admin-menu-list" class="admin-menu-list"></div>
+              </section>
+            </div>
+          </section>
+        </section>
+
+        <section id="photos" class="page-view" data-page-view="photos" aria-label="Suarez Farms photos" hidden>
+          <section id="gallery" class="gallery">
+          <div class="section-heading">
+            <h3>Get a glimpse of Suarez Farms</h3>
+            <a class="ghost-btn" href="https://web.facebook.com/SuarezFarms/photos" target="_blank" rel="noreferrer">More photos on Facebook</a>
+          </div>
+          <div class="gallery-grid">
+            <a class="photo-card" href="https://web.facebook.com/photo/?fbid=1138117534996410&amp;set=a.585116603629842" target="_blank" rel="noreferrer">
+              <img src="assets/suarez-farms-1.jpg" alt="Suarez Farms café, photo from its Facebook profile" />
+            </a>
+            <a class="photo-card" href="https://web.facebook.com/photo/?fbid=1624659736342185&amp;set=pb.100063945223416.-2207520000" target="_blank" rel="noreferrer">
+              <img src="assets/suarez-farms-3.jpg" alt="Suarez Farms cinnamon honey oat latte, shown in a cup and mug" loading="lazy" />
+            </a>
+            <a class="photo-card" href="https://web.facebook.com/photo/?fbid=1624656733009152&amp;set=pb.100063945223416.-2207520000" target="_blank" rel="noreferrer">
+              <img src="assets/suarez-farms-4.jpg" alt="Suarez Farms signature green iced drink with cream" loading="lazy" />
+            </a>
+          </div>
+          </section>
+        </section>
+
+        <section id="contacts" class="page-view" data-page-view="contacts" aria-label="Contact information" hidden>
+          <div id="contact" class="panel contact-panel">
+            <div class="section-heading narrow">
+              <h3>Plan your visit</h3>
+            </div>
+            <ul class="contact-list">
+              <li>
+                <span class="label">Address</span>
+                <strong>Naujan Municipal Road, Naujan, 5204 Naujan, Philippines</strong>
+                <a href="https://maps.google.com/?q=Suarez+Farms+Naujan+Municipal+Road+Naujan+Oriental+Mindoro" target="_blank" rel="noreferrer">Get directions</a>
+              </li>
+              <li>
+                <span class="label">Hours</span>
+                <a href="https://web.facebook.com/SuarezFarms" target="_blank" rel="noreferrer">Check current hours on Facebook</a>
+              </li>
+              <li>
+                <span class="label">Email</span>
+                <a href="mailto:suarezfarms.agri@gmail.com">suarezfarms.agri@gmail.com</a>
+              </li>
+              <li>
+                <span class="label">Phone</span>
+                <a href="tel:+639989877203">0998 987 7203</a>
+              </li>
+              <li>
+                <span class="label">Facebook</span>
+                <a href="https://web.facebook.com/SuarezFarms" target="_blank" rel="noreferrer">Suarez Farms on Facebook</a>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section id="login" class="page-view login-page" data-page-view="login" aria-label="Login" hidden>
+          <div class="login-panel panel">
+            <p class="eyebrow">Suarez Farms ordering</p>
+            <h2 id="auth-title">Sign in</h2>
+            <div class="auth-role-switch" aria-label="Choose account type">
+              <button class="auth-role active" type="button" data-role="customer">Customer</button>
+              <button class="auth-role" type="button" data-role="admin">Admin</button>
+            </div>
+            <button id="register-toggle" class="text-button" type="button">New here? Create a customer account</button>
+            <form id="auth-form" class="auth-form">
+              <label id="name-label" class="field-label" for="auth-name" hidden>Your name</label>
+              <input id="auth-name" name="name" type="text" maxlength="80" autocomplete="name" placeholder="Your name" hidden />
+              <label id="mobile-label" class="field-label" for="auth-mobile" hidden>Mobile number (required for membership)</label>
+              <input id="auth-mobile" name="mobileNumber" type="tel" inputmode="tel" maxlength="16" autocomplete="tel" placeholder="09XXXXXXXXX" hidden />
+              <label id="email-label" class="field-label" for="auth-email">Email or mobile number</label>
+              <input id="auth-email" name="email" type="text" maxlength="254" autocomplete="username" placeholder="Email or mobile number" required />
+              <label id="username-label" class="field-label" for="auth-username" hidden>Admin username</label>
+              <input id="auth-username" name="username" type="text" autocomplete="username" placeholder="Admin username" hidden />
+              <label class="field-label" for="auth-password">Password</label>
+              <input id="auth-password" name="password" type="password" maxlength="128" autocomplete="current-password" required />
+              <button class="primary-btn auth-submit" type="submit">Sign in</button>
+            </form>
+            <p id="auth-message" class="notice" role="alert" aria-live="polite"></p>
+          </div>
+        </section>
+
+      </main>
+
+      <div id="app-notifications" class="app-notifications" aria-live="polite" aria-relevant="additions"></div>
+
+      <footer class="site-footer">
+        <div class="footer-content">
+          <section class="footer-brand" aria-label="About Suarez Farms">
+            <img class="footer-logo" src="assets/suarez-farms-logo.jpg" alt="" />
+            <h2>Suarez Farms</h2>
+            <p>A cozy café in Naujan, Oriental Mindoro. Good coffee, fresh air, and a view worth slowing down for.</p>
+            <a class="footer-social-link" href="https://web.facebook.com/SuarezFarms" target="_blank" rel="noreferrer">Visit us on Facebook</a>
+          </section>
+
+          <nav class="footer-links" aria-label="Footer navigation">
+            <h3 class="footer-heading">Explore</h3>
+            <a href="#overview">Overview</a>
+            <a href="#special-items">Special Items</a>
+            <a href="#orders">Orders</a>
+            <a href="#contacts">Contacts</a>
+            <a href="#photos">Photos</a>
+          </nav>
+
+          <section class="footer-contact" aria-labelledby="footer-contact-title">
+            <h3 id="footer-contact-title" class="footer-heading">Contact</h3>
+            <p><span>Address</span><a href="https://maps.google.com/?q=Suarez+Farms+Naujan+Municipal+Road+Naujan+Oriental+Mindoro" target="_blank" rel="noreferrer">Naujan Municipal Road, Naujan, Oriental Mindoro</a></p>
+            <p><span>Phone</span><a href="tel:+639989877203">0998 987 7203</a></p>
+            <p><span>Email</span><a href="mailto:suarezfarms.agri@gmail.com">suarezfarms.agri@gmail.com</a></p>
+            <p><span>Hours</span><a href="https://web.facebook.com/SuarezFarms" target="_blank" rel="noreferrer">Check current hours on Facebook</a></p>
+          </section>
+
+          <section class="footer-map" aria-labelledby="footer-map-title">
+            <h3 id="footer-map-title" class="footer-heading">Find us</h3>
+            <iframe
+              title="Google Maps location for Suarez Farms in Naujan, Oriental Mindoro"
+              src="https://maps.google.com/maps?q=Suarez+Farms+Naujan+Municipal+Road+Naujan+Oriental+Mindoro&amp;z=15&amp;output=embed"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"
+            ></iframe>
+            <a class="footer-map-link" href="https://maps.google.com/?q=Suarez+Farms+Naujan+Municipal+Road+Naujan+Oriental+Mindoro" target="_blank" rel="noreferrer">Open in Google Maps</a>
+          </section>
+        </div>
+        <div class="footer-bottom">
+          <p>© <span id="year"></span> Suarez Farms · Photos and profile details from Facebook</p>
+        </div>
+      </footer>
+    </div>
+
+    <dialog id="product-dialog" class="auth-dialog shop-dialog" aria-labelledby="product-dialog-title">
+      <div class="auth-dialog-content">
+        <button id="product-dialog-close" class="dialog-close" type="button" aria-label="Close customization">×</button>
+        <p class="eyebrow">Make it yours</p>
+        <h2 id="product-dialog-title">Customize your drink</h2>
+        <p id="product-dialog-description" class="muted-copy"></p>
+        <div id="product-options" class="product-options"></div>
+        <p class="customization-price-note">Size, milk, temperature, and sugar choices are included. Add-ons change the price.</p>
+        <div class="customization-actions">
+          <label class="field-label" for="customization-quantity">Quantity</label>
+          <input id="customization-quantity" type="number" min="1" max="20" value="1" />
+          <button id="customization-add" class="primary-btn" type="button">Add to cart</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="payment-dialog" class="auth-dialog payment-dialog" aria-labelledby="payment-title">
+      <div class="auth-dialog-content">
+        <button id="payment-close" class="dialog-close" type="button" aria-label="Close checkout">×</button>
+        <p class="eyebrow">Secure checkout</p>
+        <h2 id="payment-title">Review your order</h2>
+        <div class="checkout-order-mode">
+          <span>Order type</span>
+          <strong id="checkout-order-mode">Choose an order type</strong>
+          <button id="change-order-mode" class="text-button" type="button">Change</button>
+        </div>
+        <div id="delivery-fields" class="delivery-fields" hidden>
+          <label class="field-label" for="delivery-address">Delivery address</label>
+          <input id="delivery-address" name="deliveryAddress" type="text" maxlength="240" placeholder="Street, barangay, and town" />
+          <div class="delivery-location-actions">
+            <button id="use-current-location" class="secondary-btn" type="button">Use my current location</button>
+            <button id="calculate-delivery-distance" class="secondary-btn" type="button">Calculate from address</button>
+          </div>
+          <p class="upload-help">Your address or shared location is sent from our server to Google Maps when configured, or to OpenStreetMap for the free routing fallback.</p>
+          <p id="delivery-distance-message" class="notice" role="status" aria-live="polite"></p>
+          <a id="delivery-google-maps-link" class="delivery-maps-link" target="_blank" rel="noopener noreferrer" hidden>Open route in Google Maps</a>
+          <label class="field-label" for="delivery-distance">One-way route distance from Suarez Farms (KM)</label>
+          <input id="delivery-distance" name="distanceKm" type="number" min="0.1" max="100" step="0.01" inputmode="decimal" />
+          <p class="upload-help">Calculate the route by address or share your location. If automatic lookup is unavailable, enter the one-way KM distance manually. Free route data by <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>.</p>
+        </div>
+        <div id="checkout-breakdown" class="checkout-breakdown" aria-live="polite"></div>
+        <div id="loyalty-checkout-voucher" class="loyalty-checkout-voucher" hidden>
+          <label class="field-label" for="loyalty-discount-select">Carabao Stars discount reward (optional)</label>
+          <select id="loyalty-discount-select"><option value="">Do not use a reward</option></select>
+          <p class="upload-help">The redeemed amount is removed from eligible spend for this order.</p>
+        </div>
+        <fieldset class="payment-method-options">
+          <legend class="field-label">Payment method</legend>
+          <label class="checkbox-label"><input type="radio" name="paymentMethod" value="gcash" checked /> GCash</label>
+          <label id="cash-payment-option" class="checkbox-label"><input type="radio" name="paymentMethod" value="cash" /> Cash at the counter</label>
+        </fieldset>
+        <div class="payment-instructions">
+          <img id="checkout-gcash-qr" class="checkout-gcash-qr" alt="Suarez Farms GCash QR code" hidden />
+          <p id="gcash-config-message" class="notice" role="status"></p>
+          <p><span>Pay to</span><strong id="gcash-merchant-display">Suarez Farms</strong></p>
+          <p><span>GCash number</span><strong id="gcash-number-display">Not configured</strong></p>
+          <p class="payment-amount"><span>Exact amount</span><strong id="payment-amount">₱0.00</strong></p>
+        </div>
+        <form id="checkout-form" class="auth-form">
+          <div id="guest-customer-fields" class="guest-customer-fields">
+            <p class="muted-copy">Continue as a guest, or sign in first to save orders to your account.</p>
+            <label class="field-label" for="guest-customer-name">Your name</label>
+            <input id="guest-customer-name" name="customerName" type="text" maxlength="80" autocomplete="name" />
+            <label class="field-label" for="guest-customer-email">Email</label>
+            <input id="guest-customer-email" name="customerEmail" type="email" maxlength="254" autocomplete="email" />
+          </div>
+          <label id="gcash-reference-label" class="field-label" for="gcash-reference">13-digit GCash reference number</label>
+          <input id="gcash-reference" name="gcashReference" type="text" inputmode="numeric" pattern="[0-9]{13}" maxlength="13" autocomplete="off" required />
+          <label id="receipt-upload-label" class="field-label" for="receipt-upload">Payment receipt screenshot (optional)</label>
+          <input id="receipt-upload" name="receiptImage" type="file" accept="image/jpeg,image/png,image/webp" />
+          <img id="receipt-preview" class="receipt-preview" alt="Payment receipt preview" hidden />
+          <p class="upload-help">JPG, PNG or WebP · up to 5 MB.</p>
+          <label class="field-label" for="order-notes">Notes (optional)</label>
+          <textarea id="order-notes" name="notes" maxlength="500" rows="3" placeholder="Special requests or anything we should know"></textarea>
+          <p id="checkout-help" class="checkout-help">Your order will be saved as Pending Verification until the shop confirms payment.</p>
+          <p id="checkout-message" class="notice" role="alert" aria-live="polite"></p>
+          <button class="primary-btn checkout-button" type="submit">Submit GCash payment</button>
+        </form>
+      </div>
+    </dialog>
+
+    <dialog id="order-mode-dialog" class="auth-dialog order-mode-dialog" aria-labelledby="order-mode-title">
+      <div class="auth-dialog-content">
+        <p class="eyebrow">Before you order</p>
+        <h2 id="order-mode-title">How would you like to enjoy Suarez Farms?</h2>
+        <p class="muted-copy">Choose an order type. You can change it any time before checkout.</p>
+        <div class="order-mode-options">
+          <button class="order-mode-option" type="button" data-order-mode="dine_in"><strong>Dine in</strong><span>Enjoy your order at the café</span></button>
+          <button class="order-mode-option" type="button" data-order-mode="reserve_table"><strong>Reserve table</strong><span>Choose an available table for dine-in</span></button>
+          <button class="order-mode-option" type="button" data-order-mode="takeout"><strong>Take out</strong><span>Includes utensils and meal-box packaging</span></button>
+          <button id="delivery-mode-option" class="order-mode-option" type="button" data-order-mode="delivery"><strong>Delivery</strong><span>GCash payment · distance-based fee</span></button>
+        </div>
+        <div id="table-reservation-picker" class="table-reservation-picker" hidden>
+          <p class="field-label">Available tables</p>
+          <div id="available-table-list" class="available-table-list"></div>
+        </div>
+        <p id="delivery-unavailable-message" class="notice" role="status" aria-live="polite" hidden>Delivery is currently unavailable because no rider is available.</p>
+      </div>
+    </dialog>
+
+    <dialog id="order-confirmation-dialog" class="auth-dialog order-confirmation-dialog" aria-labelledby="order-confirmation-title">
+      <div class="auth-dialog-content">
+        <p class="eyebrow">Digital receipt</p>
+        <h2 id="order-confirmation-title">Payment submitted</h2>
+        <p id="order-confirmation-message" class="order-confirmation-message"></p>
+        <div id="digital-receipt" class="digital-receipt"></div>
+        <label class="field-label" for="messenger-receipt-preview">Receipt preview</label>
+        <textarea id="messenger-receipt-preview" class="messenger-receipt-preview" rows="12" readonly></textarea>
+        <p id="messenger-receipt-feedback" class="messenger-receipt-feedback" role="status" aria-live="polite"></p>
+        <div class="messenger-receipt-actions">
+          <button id="copy-receipt-button" class="secondary-btn" type="button">Copy Receipt</button>
+          <button id="send-receipt-messenger-button" class="secondary-btn" type="button">Send Receipt via Messenger (Optional)</button>
+        </div>
+        <a id="messenger-direct-link" href="https://m.me/SuarezFarms" target="_blank" rel="noopener noreferrer" hidden>Open Suarez Farms Messenger</a>
+        <button id="order-confirmation-close" class="primary-btn" type="button">Return to Shop</button>
+      </div>
+    </dialog>
+
+    <script src="menu-data.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

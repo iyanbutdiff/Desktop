@@ -2221,9 +2221,64 @@ button.secondary-btn:hover,
 
 .order-mode-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-top: 20px;
+}
+
+.table-reservation-picker {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #f8f5f1;
+}
+
+.available-table-list,
+.admin-table-list {
+  display: grid;
+  gap: 10px;
+}
+
+.available-table-list {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 8px;
+}
+
+.table-choice {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  padding: 12px 8px;
+  color: var(--brown-900);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.table-choice:hover {
+  border-color: var(--brown-500);
+}
+
+.table-add-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: end;
+  max-width: 520px;
+}
+
+.table-add-form .field-label {
+  grid-column: 1 / -1;
+}
+
+.admin-table-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
 }
 
 .order-mode-option {

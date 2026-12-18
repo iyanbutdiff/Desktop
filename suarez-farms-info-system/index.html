@@ -272,6 +272,7 @@
               <button class="admin-page-link" type="button" data-admin-page-link="users">User Management</button>
               <button class="admin-page-link" type="button" data-admin-page-link="menu">Menu</button>
               <button class="admin-page-link" type="button" data-admin-page-link="delivery">Delivery</button>
+              <button class="admin-page-link" type="button" data-admin-page-link="tables">Tables</button>
               <button class="admin-page-link" type="button" data-admin-page-link="announcements">Announcements</button>
               <button class="admin-page-link" type="button" data-admin-page-link="special-items">Special Items</button>
               <button class="admin-page-link" type="button" data-admin-page-link="payment">Payment setup</button>
@@ -439,6 +440,23 @@
                 Delivery orders are available
               </label>
               <p id="rider-availability-message" class="notice" role="status" aria-live="polite"></p>
+            </section>
+
+            <section id="admin-page-tables" class="panel tables-admin-panel" data-admin-page="tables" hidden>
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Dine-in availability</p>
+                  <h3>Table management</h3>
+                  <p>Add or remove tables and toggle whether customers can reserve them.</p>
+                </div>
+              </div>
+              <form id="table-add-form" class="table-add-form">
+                <label class="field-label" for="table-name">Table name or number</label>
+                <input id="table-name" type="text" maxlength="40" required />
+                <button class="primary-btn" type="submit">Add table</button>
+              </form>
+              <p id="table-admin-message" class="notice" role="status" aria-live="polite"></p>
+              <div id="admin-table-list" class="admin-table-list"></div>
             </section>
 
             <section id="admin-page-announcements" class="panel announcements-admin-panel" data-admin-page="announcements" hidden>
@@ -794,6 +812,8 @@
           <input id="receipt-upload" name="receiptImage" type="file" accept="image/jpeg,image/png,image/webp" />
           <img id="receipt-preview" class="receipt-preview" alt="Payment receipt preview" hidden />
           <p class="upload-help">JPG, PNG or WebP · up to 5 MB.</p>
+          <label class="field-label" for="order-notes">Notes (optional)</label>
+          <textarea id="order-notes" name="notes" maxlength="500" rows="3" placeholder="Special requests or anything we should know"></textarea>
           <p id="checkout-help" class="checkout-help">Your order will be saved as Pending Verification until the shop confirms payment.</p>
           <p id="checkout-message" class="notice" role="alert" aria-live="polite"></p>
           <button class="primary-btn checkout-button" type="submit">Submit GCash payment</button>
@@ -808,8 +828,13 @@
         <p class="muted-copy">Choose an order type. You can change it any time before checkout.</p>
         <div class="order-mode-options">
           <button class="order-mode-option" type="button" data-order-mode="dine_in"><strong>Dine in</strong><span>Enjoy your order at the café</span></button>
+          <button class="order-mode-option" type="button" data-order-mode="reserve_table"><strong>Reserve table</strong><span>Choose an available table for dine-in</span></button>
           <button class="order-mode-option" type="button" data-order-mode="takeout"><strong>Take out</strong><span>Includes utensils and meal-box packaging</span></button>
           <button id="delivery-mode-option" class="order-mode-option" type="button" data-order-mode="delivery"><strong>Delivery</strong><span>GCash payment · distance-based fee</span></button>
+        </div>
+        <div id="table-reservation-picker" class="table-reservation-picker" hidden>
+          <p class="field-label">Available tables</p>
+          <div id="available-table-list" class="available-table-list"></div>
         </div>
         <p id="delivery-unavailable-message" class="notice" role="status" aria-live="polite" hidden>Delivery is currently unavailable because no rider is available.</p>
       </div>

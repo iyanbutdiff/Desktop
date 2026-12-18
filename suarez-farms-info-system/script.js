@@ -135,9 +135,10 @@ document.addEventListener("DOMContentLoaded", () => {
   let currentProduct = null;
   let currentPaymentConfig = null;
   let completedOrderReceiptText = "";
-  let selectedOrderMode = ["dine_in", "takeout", "delivery"].includes(sessionStorage.getItem("orderMode"))
+  let selectedOrderMode = ["dine_in", "reserve_table", "takeout", "delivery"].includes(sessionStorage.getItem("orderMode"))
     ? sessionStorage.getItem("orderMode")
     : null;
+  let selectedTableId = sessionStorage.getItem("tableId") || null;
   let deliveryEnabled = true;
   let adminAnnouncements = [];
   let currentAnnouncementId = null;
@@ -440,10 +441,12 @@ document.addEventListener("DOMContentLoaded", () => {
       if (active) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     });
+    if (page === "tables") loadAdminTables();
   }
 
   const orderModeLabels = {
     dine_in: "Dine in",
+    reserve_table: "Reserve table",
     takeout: "Take out",
     delivery: "Delivery",
   };
@@ -483,13 +486,48 @@ document.addEventListener("DOMContentLoaded", () => {
       document.getElementById("delivery-unavailable-message").hidden = false;
       return;
     }
+    if (mode === "reserve_table") {
+      showTableReservationPicker();
+      return;
+    }
     selectedOrderMode = mode;
+    selectedTableId = null;
+    sessionStorage.removeItem("tableId");
     sessionStorage.setItem("orderMode", mode);
     if (mode === "delivery") {
       document.querySelector('input[name="paymentMethod"][value="gcash"]').checked = true;
     }
     orderModeDialog.close();
     renderCart();
+  }
+
+  async function showTableReservationPicker() {
+    const picker = document.getElementById("table-reservation-picker");
+    const list = document.getElementById("available-table-list");
+    picker.hidden = false;
+    list.textContent = "Loading available tables...";
+    try {
+      const result = await api("/api/tables");
+      const available = (result.tables || []).filter((table) => table.available);
+      list.innerHTML = available.length
+        ? available.map((table) =>
+          `<button class="table-choice" type="button" data-table-id="${escapeHtml(table.id)}">${escapeHtml(table.name)}</button>`,
+        ).join("")
+        : '<p class="muted-copy">No tables are currently available.</p>';
+      list.querySelectorAll("[data-table-id]").forEach((button) => {
+        button.addEventListener("click", () => {
+          selectedOrderMode = "reserve_table";
+          selectedTableId = button.dataset.tableId;
+          sessionStorage.setItem("orderMode", "reserve_table");
+          sessionStorage.setItem("tableId", selectedTableId);
+          picker.hidden = true;
+          orderModeDialog.close();
+          renderCart();
+        });
+      });
+    } catch (error) {
+      list.textContent = error.message;
+    }
   }
 
   function currentDeliveryRate() {
@@ -989,6 +1027,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const loyaltyDiscountLine = order.loyaltyDiscountAmount > 0
       ? `<span>Carabao Stars discount: −${money(order.loyaltyDiscountAmount)}</span>`
       : "";
+    const notesLine = order.notes
+      ? `<span>Notes: ${escapeHtml(order.notes)}</span>`
+      : "";
     const statusLabels = {
       pending_verification: "Pending Verification",
       received: "Received",
@@ -1011,7 +1052,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return `<tr>
         <td><strong>#${escapeHtml(order.id)}</strong><span>${escapeHtml(order.customerName)} · ${escapeHtml(order.customerEmail)}</span><span>${escapeHtml(formatDate(order.createdAt))}</span></td>
         <td><ul>${lines}</ul></td>
-        <td>${money(order.total)}<span>${escapeHtml(modeLabel)}</span>${chargeLines}</td>
+        <td>${money(order.total)}<span>${escapeHtml(modeLabel)}</span>${chargeLines}${notesLine}</td>
         <td>${escapeHtml(order.paymentMethod === "gcash" ? "GCash" : "Cash at counter")}<span>${reference}</span><span class="payment-detail">${escapeHtml(paymentStatusLabels[order.paymentStatus] || order.paymentStatus)}</span>
           ${order.receiptAvailable ? `<a href="/api/admin/orders/${encodeURIComponent(order.id)}/receipt" target="_blank" rel="noreferrer"><img class="admin-receipt-preview" src="/api/admin/orders/${encodeURIComponent(order.id)}/receipt" alt="Payment receipt for order ${escapeHtml(order.id)}" loading="lazy" /></a>` : ""}
         </td>
@@ -1026,6 +1067,7 @@ document.addEventListener("DOMContentLoaded", () => {
       </div>
       <ul>${lines}</ul>
       ${chargeLines ? `<div class="order-charge-lines">${chargeLines}</div>` : ""}
+      ${notesLine ? `<div class="order-charge-lines">${notesLine}</div>` : ""}
       ${loyaltyDiscountLine ? `<div class="order-charge-lines">${loyaltyDiscountLine}</div>` : ""}
       <p class="order-total"><span>Total</span><strong>${money(order.total)}</strong></p>
       <p class="payment-detail"><strong>Payment:</strong> ${escapeHtml(paymentStatusLabels[order.paymentStatus] || order.paymentStatus)}${order.paymentMethod === "gcash" ? ` · GCash reference: ${reference}` : ""}</p>
@@ -2318,6 +2360,10 @@ document.addEventListener("DOMContentLoaded", () => {
       checkoutMessage.textContent = "Choose an order type before placing your order.";
       return;
     }
+    if (selectedOrderMode === "reserve_table" && !selectedTableId) {
+      checkoutMessage.textContent = "Choose an available table before placing your reservation.";
+      return;
+    }
     if (selectedOrderMode === "delivery" && !deliveryEnabled) {
       checkoutMessage.textContent = "Delivery is currently unavailable because no rider is available.";
       return;
@@ -2347,7 +2393,9 @@ document.addEventListener("DOMContentLoaded", () => {
       items,
       orderMode: selectedOrderMode,
       paymentMethod,
+      notes: document.getElementById("order-notes").value.trim(),
     };
+    if (selectedOrderMode === "reserve_table") payload.tableId = selectedTableId;
     if (paymentMethod === "gcash") {
       payload.gcashReference = document.getElementById("gcash-reference").value.trim();
     }
@@ -2398,6 +2446,7 @@ document.addEventListener("DOMContentLoaded", () => {
       digitalReceipt.innerHTML = `
         <p><span>Order ID</span><strong>#${escapeHtml(result.order.id)}</strong></p>
         <p><span>Order type</span><strong>${escapeHtml(orderModeLabels[result.order.orderMode])}</strong></p>
+        ${result.order.notes ? `<p><span>Notes</span><strong>${escapeHtml(result.order.notes)}</strong></p>` : ""}
         ${paymentMethod === "gcash" ? `<p><span>GCash reference</span><strong>${escapeHtml(result.order.gcashReference)}</strong></p>` : ""}
         <p><span>Status</span><strong>${statusText}</strong></p>
         <ul>${receiptItems}</ul>
@@ -2715,6 +2764,76 @@ document.addEventListener("DOMContentLoaded", () => {
       message.textContent = error.message;
       message.classList.add("error-message");
     }
+  });
+
+  let adminTablesCache = [];
+
+  async function loadAdminTables() {
+    try {
+      const result = await api("/api/admin/tables");
+      adminTablesCache = result.tables || [];
+      renderAdminTables();
+    } catch (error) {
+      document.getElementById("table-admin-message").textContent = error.message;
+    }
+  }
+
+  function renderAdminTables() {
+    const list = document.getElementById("admin-table-list");
+    list.innerHTML = adminTablesCache.map((table) => `
+      <article class="admin-table-row">
+        <strong>${escapeHtml(table.name)}</strong>
+        <label class="checkbox-label">
+          <input type="checkbox" data-table-toggle="${escapeHtml(table.id)}" ${table.available ? "checked" : ""} />
+          Available
+        </label>
+        <button class="danger-btn" type="button" data-table-remove="${escapeHtml(table.id)}">Remove</button>
+      </article>
+    `).join("");
+  }
+
+  async function saveAdminTables(tables) {
+    const message = document.getElementById("table-admin-message");
+    try {
+      const result = await api("/api/admin/tables", {
+        method: "PUT",
+        body: JSON.stringify({ tables }),
+      });
+      adminTablesCache = result.tables;
+      renderAdminTables();
+      message.classList.remove("error-message");
+      message.textContent = "Tables updated.";
+    } catch (error) {
+      message.textContent = error.message;
+      message.classList.add("error-message");
+    }
+  }
+
+  document.getElementById("table-add-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = document.getElementById("table-name");
+    const name = input.value.trim();
+    if (!name) return;
+    const id = `table-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    await saveAdminTables([...adminTablesCache, { id, name, available: true }]);
+    input.value = "";
+  });
+
+  document.getElementById("admin-table-list").addEventListener("change", (event) => {
+    const toggle = event.target.closest("[data-table-toggle]");
+    if (!toggle) return;
+    const tables = adminTablesCache.map((table) =>
+      table.id === toggle.dataset.tableToggle
+        ? { ...table, available: toggle.checked }
+        : table,
+    );
+    saveAdminTables(tables);
+  });
+
+  document.getElementById("admin-table-list").addEventListener("click", (event) => {
+    const remove = event.target.closest("[data-table-remove]");
+    if (!remove) return;
+    saveAdminTables(adminTablesCache.filter((table) => table.id !== remove.dataset.tableRemove));
   });
 
   announcementForm.addEventListener("submit", async (event) => {
