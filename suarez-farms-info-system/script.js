@@ -1160,13 +1160,25 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function loadMenu() {
-    menu = (window.MENU_DATA || []).map((item) => ({ ...item }));
-    for (const [key, entry] of cart) {
-      if (!menu.some((item) => item.id === entry.id)) cart.delete(key);
+  try {
+    const result = await api("/api/menu");
+    if (Array.isArray(result.menu) && result.menu.length) {
+      menu = result.menu.map((item) => ({ ...item }));
+    } else {
+      menu = (window.MENU_DATA || []).map((item) => ({ ...item }));
     }
-    renderMenu();
-    renderCart();
+  } catch (error) {
+    console.error("Could not load live menu, falling back to static menu:", error);
+    menu = (window.MENU_DATA || []).map((item) => ({ ...item }));
   }
+
+  for (const [key, entry] of cart) {
+    if (!menu.some((item) => item.id === entry.id)) cart.delete(key);
+  }
+  renderMenu();
+  renderCart();
+}
+
 
   function renderAdminCategories(selectedCategory = "") {
     menuCategorySelect.innerHTML = `
