@@ -1728,10 +1728,16 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === "GET" && pathname === "/api/menu") {
+    const store = await readStore();
     jsonResponse(
       response,
       200,
-      { menu: MENU_DATA.filter((item) => item.available).map((item) => publicMenuItem(item)) },
+      {
+        menu: [
+          ...MENU_DATA.filter((item) => item.available),
+          ...store.menu.filter((item) => item.available),
+        ].map((item) => publicMenuItem(item)),
+      },
     );
     return;
   }

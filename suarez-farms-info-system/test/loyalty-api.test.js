@@ -93,6 +93,35 @@ test("loyalty APIs register members, credit POS orders idempotently, redeem and 
   });
   assert.equal(adminLogin.response.status, 200);
   const adminCookie = adminLogin.response.headers.get("set-cookie").split(";")[0];
+  const categoryCreate = await request("/api/admin/categories", {
+    method: "POST",
+    cookie: adminCookie,
+    body: JSON.stringify({ name: "Test Specials" }),
+  });
+  assert.equal(categoryCreate.response.status, 201);
+  const menuItemCreate = await request("/api/admin/menu", {
+    method: "POST",
+    cookie: adminCookie,
+    body: JSON.stringify({
+      name: "Test Farm Bowl",
+      category: categoryCreate.result.category,
+      subcategory: "Bowls",
+      description: "Test menu item",
+      price: 175,
+      available: true,
+      photo: null,
+    }),
+  });
+  assert.equal(menuItemCreate.response.status, 201);
+  const customerMenu = await request("/api/menu");
+  const customerMenuItem = customerMenu.result.menu.find(
+    (item) => item.id === menuItemCreate.result.item.id,
+  );
+  assert.equal(customerMenuItem.name, "Test Farm Bowl");
+  assert.equal(customerMenuItem.category, "Test Specials");
+  assert.equal(customerMenuItem.subcategory, "Bowls");
+  assert.equal(customerMenu.result.menu.some((item) => item.category === "Test Specials"), true);
+
   const managedUserCreate = await request("/api/admin/users", {
     method: "POST",
     cookie: adminCookie,
